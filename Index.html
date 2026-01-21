@@ -1,0 +1,671 @@
+<!DOCTYPE html><html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Piotr Bartosz – modul do sprawdzania dostaw BM</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { font-family: Arial, sans-serif; margin: 10px; }
+    h2 { font-size: 20px; }
+    input, button { font-size: 16px; padding: 2px; margin: 6px 0; width: 100%; box-sizing: border-box; border: 2px solid #ccc; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
+    th { background: #f0f0f0; }tr.ok { background: #d4edda; }
+tr.brak { background: #fff3cd; }
+tr.nadwyzka { background: #f8d7da; }
+tr.nie { background: #e2e3e5; }
+
+#modal, #summaryModal, #unknownModal {
+  display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+  background:rgba(0,0,0,0.6); z-index:1000;
+}
+
+.modalBox {
+  background:#fff; margin:5% auto; padding:15px; width:95%; max-width:420px;
+  border-radius:10px; max-height:95vh; overflow-y:auto;
+}
+
+.modalHeader { display:flex; justify-content:space-between; align-items:center; }
+.closeBtn { width:auto; padding:6px 12px; font-size:20px; background:#ccc; border-radius:50%; }
+
+.keypad { display:grid; grid-template-columns: repeat(3, 1fr); column-gap:4px; row-gap:1px; margin-top:6px; }
+.keypad .span3 { grid-column: span 3; }
+.keypad .plus { background:#28a745; color:#fff; }
+.keypad button { font-size:14px; padding:3px 1px; }
+
+@media (max-width: 768px) {
+  tr { cursor: pointer; }
+  td { pointer-events: none; }
+  table, thead, tbody, th, td, tr { display: block; }
+  thead { display: none; }
+  tr { margin-bottom: 12px; border: 1px solid #ccc; border-radius: 8px; padding: 8px; }
+  td { border: none; text-align: left; padding: 4px 0; font-size: 14px; }
+  td::before { font-weight: bold; display: inline-block; width: 110px; }
+  td:nth-of-type(1)::before { content: 'Kod: '; }
+  td:nth-of-type(2)::before { content: 'Nazwa: '; }
+  td:nth-of-type(3)::before { content: 'Dostawa: '; }
+  td:nth-of-type(4)::before { content: 'Zeskan.: '; }
+  td:nth-of-type(5)::before { content: 'Brak: '; }
+  td:nth-of-type(6)::before { content: 'Nadwyzka: '; }
+  td:nth-of-type(7)::before { content: 'Status: '; }
+}
+
+  </style>
+</head>
+<body><h2>Piotr Bartosz – modul do sprawdzania dostaw BM</h2><label>Wczytaj plik Excel:</label> <input type="file" id="fileInput" accept=".xlsx,.xls">
+
+<label>Skanuj kod kreskowy:</label>
+
+<div style="display:flex; gap:6px; align-items:center;">
+  <input type="text" id="barcodeInput" placeholder="Zeskanuj / wpisz kod" style="flex:1;" inputmode="none" autocomplete="off">
+  <button id="searchBtn" style="width:auto;">🔍</button>
+</div><button id="closeDocBtn">Zamknij dokument</button>
+
+<div id="summaryModal">
+  <div class="modalBox">
+    <div class="modalHeader">
+      <h3>Podsumowanie dokumentu</h3>
+      <button class="closeBtn" onclick="closeSummary()">X</button>
+    </div>
+    <div id="summaryContent"></div>
+    <button onclick="closeSummary()">Zamknij</button>
+  </div>
+</div><table id="dataTable">
+  <thead>
+    <tr>
+      <th>Kod</th><th>Nazwa</th><th>Dostawa</th><th>Zeskan.</th><th>Brak</th><th>Nadwyzka</th><th>Status</th><th></th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table><!-- MODAL PRODUKTU --><div id="modal">
+  <div class="modalBox">
+    <div class="modalHeader">
+      <h3 id="modalTitle"></h3>
+      <button class="closeBtn" onclick="closeModal()">X</button>
+    </div><button id="altCodeBtn" onclick="toggleAltCode()" style="background:#6c757d; color:#fff;">Inny kod kreskowy</button>
+<div id="altCodeSection" style="display:none; border:1px dashed #ccc; padding:8px; border-radius:8px;">
+  <p style="margin:4px 0;">Wpisz inny kod:</p>
+  <input type="text" id="altCodeInput" readonly inputmode="none" autocomplete="off">
+  <div class="keypad">
+    <button onclick="pressAltKey('1')">1</button><button onclick="pressAltKey('2')">2</button><button onclick="pressAltKey('3')">3</button>
+    <button onclick="pressAltKey('4')">4</button><button onclick="pressAltKey('5')">5</button><button onclick="pressAltKey('6')">6</button>
+    <button onclick="pressAltKey('7')">7</button><button onclick="pressAltKey('8')">8</button><button onclick="pressAltKey('9')">9</button>
+    <button onclick="pressAltKey('0')">0</button><button onclick="backAlt()">⌫</button><button onclick="clearAlt()">C</button>
+    <button class="plus span3" onclick="saveAltCode()">Zapisz kod</button>
+  </div>
+</div>
+
+<p>Ilosc w dostawie: <strong><span id="modalQty"></span></strong></p>
+<p id="modalInfo"></p>
+<button id="fillMissingBtn" onclick="fillMissing()" style="display:none; background:#007bff; color:#fff;"></button>
+<input type="text" id="modalInput" readonly>
+<div class="keypad">
+  <button onclick="pressKey('1')">1</button><button onclick="pressKey('2')">2</button><button onclick="pressKey('3')">3</button>
+  <button onclick="pressKey('4')">4</button><button onclick="pressKey('5')">5</button><button onclick="pressKey('6')">6</button>
+  <button onclick="pressKey('7')">7</button><button onclick="pressKey('8')">8</button><button onclick="pressKey('9')">9</button>
+  <button onclick="pressKey('0')">0</button><button onclick="backspace()">⌫</button><button onclick="clearInput()">C</button>
+  <button class="plus span3" onclick="handlePlus()">+</button>
+</div>
+
+  </div>
+</div><!-- MODAL NIEZNANY --><div id="unknownModal">
+  <div class="modalBox">
+    <div class="modalHeader">
+      <h3>Nieznany produkt</h3>
+      <button class="closeBtn" onclick="closeUnknownModal()">X</button>
+    </div>
+    <p>Kod kreskowy:</p>
+    <strong id="unknownCode"></strong><div id="unknownAddSection" style="display:none;">
+  <label>Nazwa produktu:</label>
+  <input type="text" id="unknownName">
+  <label>Ilość:</label>
+  <input type="text" id="unknownQty" readonly>
+  <div class="keypad">
+    <button onclick="pressUnknown('1')">1</button><button onclick="pressUnknown('2')">2</button><button onclick="pressUnknown('3')">3</button>
+    <button onclick="pressUnknown('4')">4</button><button onclick="pressUnknown('5')">5</button><button onclick="pressUnknown('6')">6</button>
+    <button onclick="pressUnknown('7')">7</button><button onclick="pressUnknown('8')">8</button><button onclick="pressUnknown('9')">9</button>
+    <button onclick="pressUnknown('0')">0</button><button onclick="backUnknown()">⌫</button><button onclick="clearUnknown()">C</button>
+  </div>
+</div>
+
+<button id="retryBtn" onclick="retryScan()">Spróbuj ponownie</button>
+<button id="addUnknownBtn" onclick="showAddUnknown()">Dodaj niezgodność</button>
+<button id="confirmUnknownBtn" onclick="confirmUnknown()" style="display:none;">Dodaj do dokumentów</button>
+
+  </div>
+</div><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><script>
+// ===== STABILNA LOGIKA JS – BEZ DUPLIKATÓW =====
+let products = [];
+let activeIndex = null;
+let scanStartTime = null;
+let lastScanTime = null;
+let scanLog = [];
+let unknownCodeCache = null;
+let editMode = false;
+let currentInputCode = null;
+let currentProductKod = null;
+
+const fileInput = document.getElementById('fileInput');
+const barcodeInput = document.getElementById('barcodeInput');
+const tableBody = document.querySelector('#dataTable tbody');
+const modalInput = document.getElementById('modalInput');
+
+fileInput.addEventListener('change', handleFile);
+barcodeInput.addEventListener('input', handleScan);
+document.getElementById('searchBtn').addEventListener('click', manualSearch);
+document.getElementById('closeDocBtn').addEventListener('click', closeDocument);
+
+function focusScan() {
+  setTimeout(() => {
+    try { barcodeInput.focus(); } catch(e) {}
+  }, 0);
+}
+
+function handleFile(e) {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(sheet);
+    products = json.map(r => ({
+      added: false,
+      kod: String(r['Kod_kreskowy'] || r['EAN13'] || '').trim(),
+      nazwa: String(r['Nazwa'] || '').trim(),
+      ilosc: Number(r['Ilosc_w_dostawie'] || 0),
+      zeskanowane: 0,
+      altCodes: []
+    }));
+    renderTable();
+    focusScan();
+  };
+  reader.readAsArrayBuffer(f);
+}
+
+function renderTable() {
+  tableBody.innerHTML = '';
+  products.forEach((p, i) => {
+    const brak = Math.max(0, p.ilosc - p.zeskanowane);
+    const nad = Math.max(0, p.zeskanowane - p.ilosc);
+    let cls = 'nie', status = 'NIE ZESKANOWANO';
+    if (p.zeskanowane === p.ilosc && p.ilosc > 0) { cls = 'ok'; status = 'OK'; }
+    else if (p.zeskanowane < p.ilosc && p.zeskanowane > 0) { cls = 'brak'; status = 'BRAK'; }
+    else if (p.zeskanowane > p.ilosc) { cls = 'nadwyzka'; status = 'NADWYZKA'; }
+
+    const tr = document.createElement('tr');
+    tr.className = cls;
+    tr.onclick = () => openModal(i, products[i].kod);
+
+    const delCell = p.added
+      ? `<td><button onclick="deleteRow(event,${i})">🗑</button></td>`
+      : '<td></td>';
+
+    tr.innerHTML = `<td>${p.kod}</td><td>${p.nazwa}</td><td>${p.ilosc}</td><td>${p.zeskanowane}</td><td>${brak}</td><td>${nad}</td><td>${status}</td>${delCell}`;
+    tableBody.appendChild(tr);
+  });
+}
+
+function handleScan() {
+  const val = barcodeInput.value.replace(/\D/g, '');
+  if (val.length >= 13) {
+    barcodeInput.value = '';
+    findAndOpen(val.slice(0, 13));
+  }
+}
+
+function manualSearch() {
+  const v = barcodeInput.value ? barcodeInput.value.trim() : '';
+  if (!v) return;
+  barcodeInput.value = '';
+  findAndOpen(v);
+}
+
+function findAndOpen(code) {
+  const idx = products.findIndex(p => p.kod === code || (Array.isArray(p.altCodes) && p.altCodes.includes(code)));
+  if (idx >= 0) openModal(idx, code);
+  else openUnknownModal(code);
+}
+
+function openModal(i, inputCode) {
+  activeIndex = i;
+  editMode = false;
+  const p = products[i];
+  const brak = Math.max(0, p.ilosc - p.zeskanowane);
+
+  const modalBox = document.querySelector('#modal .modalBox');
+  modalBox.style.background = '#fff';
+
+  document.getElementById('modalTitle').innerText = `${p.nazwa} (${p.kod})`;
+  currentProductKod = p.kod;
+  currentInputCode = inputCode || p.kod;
+
+  // reset sekcji innego kodu
+  document.getElementById('altCodeSection').style.display = 'none';
+  document.getElementById('altCodeInput').value = '';
+  document.getElementById('modalQty').innerText = p.ilosc;
+  const altTxt = (Array.isArray(p.altCodes) && p.altCodes.length) ? ` | Inne kody: ${p.altCodes.join(', ')}` : '';
+  document.getElementById('modalInfo').innerHTML = `Znaleziono: ${p.zeskanowane} szt. <span id="editIcon" style="cursor:pointer;">✏️</span> | Brakuje: ${brak}${altTxt}`;
+
+  const btn = document.getElementById('fillMissingBtn');
+  btn.style.display = brak > 0 ? 'block' : 'none';
+  btn.innerText = brak + ' szt.';
+
+  const plusBtn = document.querySelector('#modal .keypad .plus');
+  plusBtn.innerText = '+';
+  plusBtn.onclick = handlePlus;
+
+  document.getElementById('editIcon').onclick = () => {
+    editMode = true;
+    modalBox.style.background = '#fff3cd';
+    plusBtn.innerText = 'Zmień ilość';
+    plusBtn.onclick = handleEdit;
+  };
+
+  modalInput.value = '';
+  document.getElementById('modal').style.display = 'block';
+}
+
+function handlePlus() {
+  const val = Number(modalInput.value || 0);
+  if (!val) return;
+  const p = products[activeIndex];
+  const before = p.zeskanowane;
+  p.zeskanowane += val;
+  registerScan(p.kod, currentInputCode, before, p.zeskanowane);
+  closeModal(); renderTable();
+}
+
+function handleEdit() {
+  const val = Number(modalInput.value || 0);
+  if (val < 0) return;
+  const p = products[activeIndex];
+  const before = p.zeskanowane;
+  p.zeskanowane = val;
+  registerScan(p.kod, currentInputCode, before, val, true);
+  closeModal(); renderTable();
+}
+
+function fillMissing() {
+  const p = products[activeIndex];
+  const before = p.zeskanowane;
+  const add = Math.max(0, p.ilosc - p.zeskanowane);
+  if (add <= 0) return;
+  p.zeskanowane += add;
+  registerScan(p.kod, currentInputCode, before, p.zeskanowane);
+  closeModal(); renderTable();
+}
+
+function registerScan(productKod, inputCode, before, after, edit=false) {
+  // Start licznika na pierwszej zmianie 0 -> >0 (dowolny produkt)
+  if (!scanStartTime && before === 0 && after > 0) scanStartTime = new Date();
+  lastScanTime = new Date();
+  scanLog.push({ productKod, inputCode, time: lastScanTime, edit });
+}
+
+function closeModal() {
+  document.getElementById('modal').style.display = 'none';
+  document.getElementById('altCodeSection').style.display = 'none';
+  document.getElementById('altCodeInput').value = '';
+  focusScan();
+}
+
+// ===== INNY KOD KRESKOWY =====
+function toggleAltCode() {
+  const sec = document.getElementById('altCodeSection');
+  if (!sec) return;
+  sec.style.display = (sec.style.display === 'none' || !sec.style.display) ? 'block' : 'none';
+  if (sec.style.display === 'block') document.getElementById('altCodeInput').value = '';
+}
+function pressAltKey(v) { document.getElementById('altCodeInput').value += String(v); }
+function backAlt() {
+  const i = document.getElementById('altCodeInput');
+  i.value = i.value.slice(0, -1);
+}
+function clearAlt() { document.getElementById('altCodeInput').value = ''; }
+function saveAltCode() {
+  if (activeIndex === null) return;
+  const p = products[activeIndex];
+  const raw = document.getElementById('altCodeInput').value || '';
+  const code = String(raw).replace(/[^0-9]/g, '').trim();
+  if (code.length < 4) { alert('Kod jest za krótki'); return; }
+  if (code === p.kod) { alert('To jest główny kod produktu'); return; }
+  if (!Array.isArray(p.altCodes)) p.altCodes = [];
+  if (p.altCodes.includes(code)) { alert('Ten kod już istnieje'); return; }
+
+  // nie pozwól dodać kodu, który jest głównym kodem innej pozycji
+  const taken = products.some(x => x.kod === code);
+  if (taken) { alert('Ten kod jest już głównym kodem innego produktu'); return; }
+
+  p.altCodes.push(code);
+  document.getElementById('altCodeSection').style.display = 'none';
+  document.getElementById('altCodeInput').value = '';
+
+  // odśwież info
+  openModal(activeIndex, currentInputCode);
+}
+
+function pressKey(v) { modalInput.value += v; }
+function backspace() { modalInput.value = modalInput.value.slice(0, -1); }
+function clearInput() { modalInput.value = ''; }
+
+function openUnknownModal(code) {
+  unknownCodeCache = code;
+  document.getElementById('unknownCode').innerText = code;
+  document.getElementById('unknownAddSection').style.display = 'none';
+  document.getElementById('confirmUnknownBtn').style.display = 'none';
+  document.getElementById('retryBtn').style.display = 'block';
+  document.getElementById('addUnknownBtn').style.display = 'block';
+  document.getElementById('unknownName').value = '';
+  document.getElementById('unknownQty').value = '';
+  document.getElementById('unknownModal').style.display = 'block';
+}
+
+function closeUnknownModal() {
+  document.getElementById('unknownModal').style.display = 'none';
+  focusScan();
+}
+
+function retryScan() { closeUnknownModal(); }
+
+function showAddUnknown() {
+  document.getElementById('unknownAddSection').style.display = 'block';
+  document.getElementById('confirmUnknownBtn').style.display = 'block';
+  document.getElementById('retryBtn').style.display = 'none';
+  document.getElementById('addUnknownBtn').style.display = 'none';
+}
+
+function pressUnknown(v) { document.getElementById('unknownQty').value += v; }
+function backUnknown() { const i = document.getElementById('unknownQty'); i.value = i.value.slice(0, -1); }
+function clearUnknown() { document.getElementById('unknownQty').value = ''; }
+
+function confirmUnknown() {
+  const name = document.getElementById('unknownName').value.trim();
+  const qty = Number(document.getElementById('unknownQty').value || 0);
+  if (!name || qty <= 0) { alert('Uzupełnij nazwę produktu oraz ilość'); return; }
+
+  // Start licznika jeśli to pierwsza akcja
+  if (!scanStartTime) scanStartTime = new Date();
+  lastScanTime = new Date();
+  scanLog.push({ code: unknownCodeCache, time: lastScanTime, unknown: true });
+
+  products.push({ kod: unknownCodeCache, nazwa: name, ilosc: 0, zeskanowane: qty, added: true, altCodes: [] });
+  closeUnknownModal(); renderTable();
+}
+
+function deleteRow(e, i) {
+  e.stopPropagation();
+  if (!products[i].added) return;
+  if (!confirm('Usunąć dodaną pozycję z dokumentu?')) return;
+  products.splice(i, 1);
+  renderTable();
+}
+
+function closeDocument() {
+  let html = '<h4>Podsumowanie sprawdzania dostawy</h4>';
+
+  if (scanStartTime && lastScanTime) {
+    const totalSec = Math.round((lastScanTime - scanStartTime) / 1000);
+    html += `<p><strong>Czas rozpoczęcia:</strong> ${scanStartTime.toLocaleString()}</p>`;
+    html += `<p><strong>Czas zakończenia:</strong> ${lastScanTime.toLocaleString()}</p>`;
+    html += `<p><strong>Łączny czas sprawdzania:</strong> ${totalSec} s</p>`;
+  } else {
+    html += '<p><strong>Czas sprawdzania:</strong> nie rozpoczęto</p>';
+  }
+
+  const diff = products.filter(p => p.zeskanowane !== p.ilosc);
+  if (diff.length === 0) {
+    html += '<p style="color:green;"><strong>Dostawa zgodna – brak niezgodności.</strong></p>';
+  } else {
+    html += '<h4>Wykryte niezgodności:</h4><ul>';
+    diff.forEach(p => {
+      const brak = Math.max(0, p.ilosc - p.zeskanowane);
+      const nad = Math.max(0, p.zeskanowane - p.ilosc);
+      html += `<li>${p.nazwa} (${p.kod}) – Brak: ${brak}, Nadwyżka: ${nad}</li>`;
+    });
+    html += '</ul>';
+  }
+
+  html += '<div style="margin-top:12px; display:flex; gap:8px; flex-direction:column;">';
+  html += '<button onclick="generateDiscrepancyReport()">Protokół niezgodności (PDF)</button>';
+  html += '<button onclick="generateCheckReport()">Raport sprawdzania dostawy (PDF)</button>';
+  html += '</div>';
+
+  document.getElementById('summaryContent').innerHTML = html;
+  document.getElementById('summaryModal').style.display = 'block';
+}
+
+function closeSummary() {
+  document.getElementById('summaryModal').style.display = 'none';
+  focusScan();
+}
+
+// ===== PDF GENERATORY =====
+function generateDiscrepancyReport() {
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) { alert('Brak biblioteki jsPDF'); return; }
+  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+
+  doc.setFontSize(10);
+  doc.text('Bricomarche', 10, 10);
+  doc.text('Blumena sp. z o.o.', 10, 15);
+  doc.text('Aleje Solidarnosci 47', 10, 20);
+  doc.text('61-696 Poznan', 10, 25);
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString();
+  const timeStr = now.toLocaleTimeString();
+  doc.text(`Poznan, ${dateStr} ${timeStr}`, 200, 15, { align: 'right' });
+
+  doc.setFontSize(16);
+  doc.text('PROTOKOL NIEZGODNOSCI', 105, 40, { align: 'center' });
+
+  let y = 55;
+
+  // ===== TABELA Z OBRAMOWANIEM =====
+  const rowH = 6;
+  const right = 200;
+  const pageTopY = 20;
+
+  // LP | EAN13 | Nazwa | Brak | Nadw.
+  const colX = [10, 20, 60, 160, 185];
+  const headers = ['LP', 'EAN13', 'Nazwa', 'Brak', 'Nadw.'];
+
+  function colW(i) {
+    return (i < colX.length - 1) ? (colX[i + 1] - colX[i]) : (right - colX[i]);
+  }
+
+  function drawHeader() {
+    doc.setFontSize(8);
+    doc.setLineWidth(0.35); // ~1pt
+    doc.setTextColor(0, 0, 0);
+
+    const top = y - 4;
+    for (let i = 0; i < colX.length; i++) {
+      const x = colX[i];
+      const w = colW(i);
+      doc.rect(x, top, w, rowH);
+      doc.text(headers[i], x + 1, y);
+    }
+    y += rowH;
+  }
+
+  function drawRow(cells) {
+    doc.setFontSize(8);
+    doc.setLineWidth(0.35);
+    doc.setTextColor(0, 0, 0);
+
+    const top = y - 4;
+    for (let i = 0; i < colX.length; i++) {
+      const x = colX[i];
+      const w = colW(i);
+      doc.rect(x, top, w, rowH);
+
+      // ostatnia kolumna wyrównana do prawej
+      if (i === colX.length - 1) {
+        doc.text(String(cells[i] ?? ''), x + w - 1, y, { align: 'right' });
+      } else {
+        doc.text(String(cells[i] ?? ''), x + 1, y);
+      }
+    }
+    y += rowH;
+  }
+
+  drawHeader();
+
+  let lp = 1;
+  const diffs = products.filter(p => p.zeskanowane !== p.ilosc);
+  for (const p of diffs) {
+    if (y > 280) { doc.addPage(); y = pageTopY; drawHeader(); }
+
+    const brak = Math.max(0, p.ilosc - p.zeskanowane);
+    const nad = Math.max(0, p.zeskanowane - p.ilosc);
+    const nazwa = (p.nazwa || '').replace(/[^ -~]/g, '').substring(0, 60);
+
+    drawRow([
+      lp++,
+      p.kod,
+      nazwa,
+      String(brak),
+      String(nad)
+    ]);
+  }
+
+  doc.save(`Protokol_niezgodnosci_${timeStr.replace(/:/g,'')}${dateStr.replace(/\./g,'')}_Blumena.pdf`);
+}
+
+function generateCheckReport() {
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) { alert('Brak biblioteki jsPDF'); return; }
+  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+
+  doc.setFontSize(10);
+  doc.text('Bricomarche', 10, 10);
+  doc.text('Blumena sp. z o.o.', 10, 15);
+  doc.text('Aleje Solidarnosci 47', 10, 20);
+  doc.text('61-696 Poznan', 10, 25);
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString();
+  const timeStr = now.toLocaleTimeString();
+  doc.text(`Poznan, ${dateStr} ${timeStr}`, 200, 15, { align: 'right' });
+
+  doc.setFontSize(16);
+  doc.text('RAPORT SPRAWDZANIA DOSTAWY', 105, 40, { align: 'center' });
+
+  let y = 50;
+  doc.setFontSize(10);
+  if (scanStartTime && lastScanTime) {
+    const totalSec = Math.round((lastScanTime - scanStartTime) / 1000);
+    doc.text(`Czas rozpoczecia: ${scanStartTime.toLocaleString()}`, 10, y); y += 5;
+    doc.text(`Czas zakonczenia: ${lastScanTime.toLocaleString()}`, 10, y); y += 5;
+    doc.text(`Laczny czas sprawdzania: ${totalSec} s`, 10, y); y += 10;
+  } else {
+    doc.text('Czas sprawdzania: nie rozpoczeco', 10, y); y += 10;
+  }
+
+  // ===== TABELA (8pt) + OBRAMOWANIE (~1pt) + B(s) ZAWSZE =====
+  const pageTopY = 20;
+  const rowH = 6;
+  const right = 200;
+
+  // LP | EAN13 | Alt | Nazwa | Skan | Brak | Nadw. | Czas | B(s)
+  const colX = [10, 18, 42, 62, 122, 138, 154, 168, 185];
+  const headers = ['LP', 'EAN13', 'Alt', 'Nazwa', 'Skan', 'Brak', 'Nadw.', 'Czas', 'B(s)'];
+
+  function colW(i) {
+    return (i < colX.length - 1) ? (colX[i + 1] - colX[i]) : (right - colX[i]);
+  }
+
+  function drawHeader() {
+    doc.setFontSize(8);
+    doc.setTextColor(0, 0, 0);
+    doc.setLineWidth(0.35); // ~1pt
+
+    const top = y - 4;
+    for (let i = 0; i < colX.length; i++) {
+      const x = colX[i];
+      const w = colW(i);
+      doc.rect(x, top, w, rowH);
+      doc.text(headers[i], x + 1, y);
+    }
+    y += rowH;
+  }
+
+  function drawRow(cells, timeRed) {
+    doc.setFontSize(8);
+    doc.setLineWidth(0.35);
+
+    const top = y - 4;
+    for (let i = 0; i < colX.length; i++) {
+      const x = colX[i];
+      const w = colW(i);
+      doc.rect(x, top, w, rowH);
+
+      // Kolor CZASU na czerwono, gdy B(s) > 120
+      if (i === 7 && timeRed) doc.setTextColor(255, 0, 0);
+      else doc.setTextColor(0, 0, 0);
+
+      // B(s) wyrównaj do prawej
+      if (i === 8) {
+        doc.text(String(cells[i] ?? ''), x + w - 1, y, { align: 'right' });
+      } else {
+        doc.text(String(cells[i] ?? ''), x + 1, y);
+      }
+    }
+    y += rowH;
+  }
+
+  drawHeader();
+
+  let lp = 1;
+  for (const p of products) {
+    if (y > 280) { doc.addPage(); y = pageTopY; drawHeader(); }
+
+    const brak = Math.max(0, p.ilosc - p.zeskanowane);
+    const nad = Math.max(0, p.zeskanowane - p.ilosc);
+    const nazwa = (p.nazwa || '').replace(/[^ -~]/g, '').substring(0, 40);
+
+    const alt = (Array.isArray(p.altCodes) && p.altCodes.length)
+      ? p.altCodes.join(', ').substring(0, 18)
+      : '';
+
+    const logsForProduct = scanLog.filter(l => l.productKod === p.kod);
+    const last = logsForProduct[logsForProduct.length - 1];
+
+    const timeS = last ? last.time.toLocaleTimeString() : '--';
+
+    // B(s) = przerwa globalna miedzy operacjami
+    let gapSec = 0;
+    if (scanLog.length > 1 && last) {
+      const idxLog = scanLog.findIndex(l => l === last);
+      if (idxLog > 0) {
+        const prev = scanLog[idxLog - 1];
+        gapSec = Math.round((last.time - prev.time) / 1000);
+      }
+    }
+
+    const gapCell = last ? String(gapSec) : '';
+    const timeRed = gapSec > 120;
+
+    drawRow([
+      lp++,
+      p.kod,
+      alt,
+      nazwa,
+      String(p.zeskanowane),
+      String(brak),
+      String(nad),
+      timeS,
+      gapCell
+    ], timeRed);
+  }
+
+  doc.setTextColor(0, 0, 0);
+  doc.save(`Raport_sprawdzania_${timeStr.replace(/:/g,'')}${dateStr.replace(/\./g,'')}_Blumena.pdf`);
+}
+
+// start focus
+focusScan();
+</script></body>
+</html>
