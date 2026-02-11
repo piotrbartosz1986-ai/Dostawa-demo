@@ -1,64 +1,991 @@
-<!DOCTYPE html><html lang="pl">
+<!DOCTYPE html>
+<html lang="pl">
 <head>
   <meta charset="UTF-8">
-  <title>Piotr Bartosz – modul do sprawdzania dostaw BM</title>
+  <title>Moduł dostawy BM 24012025 20:45</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
   <style>
     body { font-family: Arial, sans-serif; margin: 10px; }
     h2 { font-size: 20px; }
     input, button { font-size: 16px; padding: 2px; margin: 6px 0; width: 100%; box-sizing: border-box; border: 2px solid #ccc; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0px; font-size: 14px; }
     th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
-    th { background: #f0f0f0; }tr.ok { background: #d4edda; }
-tr.brak { background: #fff3cd; }
-tr.nadwyzka { background: #f8d7da; }
-tr.nie { background: #e2e3e5; }
+    th { background: #f0f0f0; }
 
-#modal, #summaryModal, #unknownModal {
-  display:none; position:fixed; top:0; left:0; width:100%; height:100%;
-  background:rgba(0,0,0,0.6); z-index:1000;
+    tr.ok { background: #d4edda; }
+    tr.brak { background: #fff3cd; }
+    tr.nadwyzka { background: #f8d7da; }
+    tr.nie { background: #e2e3e5; }
+
+    td.photoCell.photoHas {
+  background: #e7f1ff;
+  cursor: pointer;
+  font-weight: bold;
+}
+td.photoCell.photoHas:active {
+  filter: brightness(0.97);
 }
 
 .modalBox {
-  background:#fff; margin:5% auto; padding:15px; width:95%; max-width:420px;
-  border-radius:10px; max-height:95vh; overflow-y:auto;
+  background:#fff;
+  margin:0% auto;
+  padding: 3px 10px 0px 10px;
+  width:95%;
+  max-width:420px;
+  border-radius:10px;
+
+  max-height: calc(95vh - 10mm);   /* niżej o ok. 1 cm */
+  margin-bottom: 20mm;             /* odstęp od dołu o ok. 2 cm */
+
+  overflow-y:auto;
 }
 
-.modalHeader { display:flex; justify-content:space-between; align-items:center; }
-.closeBtn { width:auto; padding:6px 12px; font-size:20px; background:#ccc; border-radius:50%; }
+.searchWrap{
+  flex:1;
+  display:flex;
+  gap:6px;
+  align-items:center;
+}
 
-.keypad { display:grid; grid-template-columns: repeat(3, 1fr); column-gap:4px; row-gap:1px; margin-top:6px; }
-.keypad .span3 { grid-column: span 3; }
-.keypad .plus { background:#28a745; color:#fff; }
-.keypad button { font-size:14px; padding:3px 1px; }
 
-@media (max-width: 768px) {
-  tr { cursor: pointer; }
-  td { pointer-events: none; }
-  table, thead, tbody, th, td, tr { display: block; }
-  thead { display: none; }
-  tr { margin-bottom: 12px; border: 1px solid #ccc; border-radius: 8px; padding: 8px; }
-  td { border: none; text-align: left; padding: 4px 0; font-size: 14px; }
-  td::before { font-weight: bold; display: inline-block; width: 110px; }
-  td:nth-of-type(1)::before { content: 'Kod: '; }
-  td:nth-of-type(2)::before { content: 'Nazwa: '; }
-  td:nth-of-type(3)::before { content: 'Dostawa: '; }
-  td:nth-of-type(4)::before { content: 'Zeskan.: '; }
-  td:nth-of-type(5)::before { content: 'Brak: '; }
-  td:nth-of-type(6)::before { content: 'Nadwyzka: '; }
-  td:nth-of-type(7)::before { content: 'Status: '; }
+#nameFilter{
+  width:auto; 
+  height:24px;
+  padding:8px 10px;
+  border:2px solid #ccc;
+  box-sizing:border-box;
+}
+
+/* C: stała szerokość */
+#clearNameFilterBtn,
+.clearBtn{
+  flex:0 0 38px;
+  width:38px !important;
+  height:24px;
+  padding:0;
+  border:2px solid #ccc;
+  background:#f0f0f0;
+  font-weight:bold;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.clearBtn:active{ transform:scale(0.98); }
+
+.filtersBar{
+  display:flex;
+  align-items:center;
+  gap:0px;
+  margin:0;
+  padding:0;
+}
+
+/* usuń globalne marginesy dla input/button tylko w pasku filtrów */
+.filtersBar input,
+.filtersBar button{
+  margin:0 !important;
+}
+/* usuń globalne marginesy dla input/button tylko w pasku filtrów */
+.filtersBar input,
+.filtersBar button{
+  margin:0 !important;
+}
+
+
+#btnDiscrep{
+  flex:0 0 80px;      /* <- ustaw na sztywno (zmień jeśli chcesz) */
+  height:24px;
+  width:130px;
+  white-space:nowrap;
+  font-weight:bold;
+}
+
+#damagePhotosGrid { justify-content: flex-start; }
+#damagePhotosWrap { width: 100%; }
+
+     
+    .modalHeader { display:flex; justify-content:space-between; align-items:center; }
+    .modalHeader h3 {margin: 0;}
+    .closeBtn { width:auto; padding:6px 12px; font-size:20px; background:#ccc; border-radius:50%; }
+
+    .keypad { display:grid; grid-template-columns: repeat(3, 1fr); column-gap:4px; row-gap:1px; margin-top:6px; }
+    .keypad .span3 { grid-column: span 3; }
+    .keypad .plus { background:#28a745; color:#fff; }
+    .keypad button { font-size:14px; padding:3px 1px; }
+
+      /* Pasek akcji w modalu */
+  .modalTopActions{
+    display:flex;
+    gap:6px;
+    align-items:center;
+    margin:0px 0 0px 0;
+  }
+
+  /* Małe przyciski obok siebie */
+  .miniBtn{
+    width:auto !important;
+    flex: 0 0 auto;
+    padding:8px 10px;
+    font-size:14px;
+    border-radius:10px;
+    border:2px solid #ccc;
+    background:#6c757d;
+    color:#fff;
+    line-height:1;
+    white-space:nowrap;
+  }
+
+  .miniBtn:active{
+    transform: scale(0.98);
+  }
+#modal, #summaryModal, #unknownModal, #manualCodeModal, #infoModal, #damageModal, #photoViewerModal, #clearConfirmModal, #removeDocConfirmModal {
+  display:none;
+  position:fixed;
+  top:0; left:0;
+  width:100%; height:100%;
+  background:rgba(0,0,0,0.6);
+  z-index:1000;
+}
+
+#filePickerStatus{
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  margin-left:2px;
+  padding-left:2px;
+}
+
+#clearAllBtn{
+  flex:0 0 125px;     /* stała szerokość przycisku */
+  width:170px;
+  height:38px;
+  margin:0;
+  padding:8px 10px;
+  border-radius:10px;
+  font-weight:bold;
+  white-space:nowrap;
+  background:#dc3545;
+  border:2px solid #bd2130;
+  color:#fff;
+}
+#clearAllBtn:active{ transform:scale(0.98); }
+
+
+
+   @media (max-width: 768px) {
+  #dataTable tr { cursor: pointer; }
+  #dataTable td { pointer-events: none; }
+  #dataTable td button { pointer-events: auto; }
+
+  #dataTable, #dataTable thead, #dataTable tbody, #dataTable th, #dataTable td, #dataTable tr { display: block; }
+  #dataTable thead { display: none; }
+  #dataTable tr { margin-bottom: 12px; border: 2px solid #ccc; border-radius: 0px; padding: 8px; }
+  #dataTable td { border: none; text-align: left; padding: 4px 0; font-size: 14px; }
+  #dataTable td::before { font-weight: bold; display: inline-block; width: 110px; }
+
+  /* Uwaga: tu wpisz etykiety wg Twoich kolumn w #dataTable */
+  #dataTable td:nth-of-type(1)::before { content: 'LP: '; }
+  #dataTable td:nth-of-type(2)::before { content: 'Kod: '; }
+  #dataTable td:nth-of-type(3)::before { content: 'Nazwa: '; }
+  #dataTable td:nth-of-type(4)::before { content: 'Dostawa: '; }
+  #dataTable td:nth-of-type(5)::before { content: 'Zeskan.: '; }
+  #dataTable td:nth-of-type(6)::before { content: 'Brak: '; }
+  #dataTable td:nth-of-type(7)::before { content: 'Nadw.: '; }
+  #dataTable td:nth-of-type(8)::before { content: 'Uszk.: '; }
+  #dataTable td:nth-of-type(9)::before { content: '📷: '; }
+  #dataTable td:nth-of-type(10)::before { content: 'Status: '; }
+  #dataTable td.photoCell { pointer-events: auto; }
+
+
+}
+
+/* OSTATNIE SKANY – stałe kolumny identyczne dla (3) i (wszystkie) */
+#lastScansTable{
+  width:100%;
+  border-collapse:collapse;
+  table-layout:fixed;        /* <- klucz */
+  font-size:12px;
+}
+
+#lastScansTable th,
+#lastScansTable td{
+  box-sizing:border-box;
+}
+
+/* szerokości kolumn (dopasuj jeśli chcesz) */
+#lastScansTable th:nth-child(1),
+#lastScansTable td:nth-child(1){ width:54px; }   /* Czas */
+
+#lastScansTable th:nth-child(2),
+#lastScansTable td:nth-child(2){ width:100px; }  /* Kod */
+
+#lastScansTable th:nth-child(4),
+#lastScansTable td:nth-child(4){ width:25px; }   /* Dok. */
+
+#lastScansTable th:nth-child(5),
+#lastScansTable td:nth-child(5){ width:25px; }   /* Ost. + */
+
+/* Nazwa ma się zawijać i zajmuje resztę */
+#lastScansTable th:nth-child(3),
+#lastScansTable td:nth-child(3){
+  overflow-wrap:anywhere;
+  word-break:break-word;
+  white-space:normal;
+}
+#lastScansTable th,
+#lastScansTable td{
+  padding:1px !important;
+  font-size:8px;
+  line-height:1;
+}
+
+.filePickerRow{
+  display:flex;
+  gap:10px;
+  align-items:center;
+  margin: 6px 0;
+  flex-wrap:nowrap; 
+ }
+
+
+.filePickerRow input[type="file"]{
+  display:none; /* ukrywamy natywny "Nie wybrano pliku" */
+}
+
+.fileBtn{
+  display:inline-block;
+  width:115px;
+  padding:8px 12px;
+  box-sizing:border-box;   /* ✅ KLUCZ: padding wlicza się w 95px */
+  border-radius:10px;
+  border:2px solid #0b5ed7;
+  background:#e7f1ff;
+  color:#0b5ed7;
+  font-weight:bold;
+  cursor:pointer;
+  user-select:none;
+}
+
+.fileBtn:active{
+  transform: scale(0.98);
+}
+
+.fileStatus{
+  font-size:14px;
+  font-weight:bold;
+  color:#6c757d;
+  white-space:nowrap;
+}
+
+.fileStatus.hasFiles{
+  color:#dc3545; /* czerwony gdy są już dokumenty */
+}
+.topBar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:6px;
+}
+
+
+.topActions{
+  display:flex;
+  align-items:center;
+  gap:8px;                 /* działa w nowych przeglądarkach */
+  flex-wrap:nowrap;
+}
+.topActions .mailMiniBtn + .mailMiniBtn{
+  margin-left:8px;
+}
+
+/* małe maile */
+.mailMiniBtn{
+  width:auto !important;
+  height:38px;              /* taka sama jak Podsumuj */
+  padding:0 10px;           /* bez rozjeżdżania wysokości */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+
+  font-size:14px;
+  border-radius:10px;
+  border:2px solid #0b5ed7;
+  background:#e7f1ff;
+  color:#0b5ed7;
+  font-weight:bold;
+  white-space:nowrap;
+}
+.mailMiniBtn:active{ transform:scale(0.98); }
+
+/* +1 */
+.scanBtn{
+  width:auto !important;
+  min-width:10mm;
+  min-height:10mm;
+  padding:8px 12px;
+  font-size:14px;
+  font-weight:bold;
+  border-radius:8px;
+  border:2px solid #1e7e34;
+  background:#28a745;
+  color:#fff;
+  white-space:nowrap;
+}
+.scanBtn:active{ transform:scale(0.98); }
+
+
+/* Wiersz skanowania: +1, input, ⌨️, 🔍 w jednej linii */
+.scanRow{
+  display:flex;
+  gap:6px;
+  align-items:center;
+}
+
+/* Input w tym wierszu */
+.scanRowInput{
+  flex:1;
+  width:100%;
+  height:38px;           
+  padding:2px 8px;
+  margin:6px 0;
+  font-size:16px;
+  border:2px solid #ccc;
+  border-radius:0;       
+  box-sizing:border-box;
+}
+
+/* Wspólne przyciski w tym wierszu */
+.scanRowBtn{
+  width:auto !important;
+  height:38px;           
+  padding:0 10px;
+  margin:6px 0;
+  font-size:16px;
+  border:2px solid #ccc;
+  border-radius:0;       
+  background:#f0f0f0;
+  box-sizing:border-box;
+  white-space:nowrap;
+}
+
+/* +1 ma zielony wygląd */
+.scanPlusBtn{
+  border-color:#1e7e34;
+  background:#28a745;
+  color:#fff;
+  font-weight:bold;
+}
+
+.scanPlusBtn:active,
+.scanRowBtn:active{
+  transform:scale(0.98);
+}
+/* Podsumuj = identyczna szerokość jak "Wczytaj plik" */
+#closeDocBtn.topBtn{
+  width:115px !important;
+  padding:8px 12px;        /* ✅ takie samo jak .fileBtn */
+  box-sizing:border-box;   /* ✅ */
+  height:38px;                /* wspólna wysokość w topBar */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+
+  /* możesz zostawić wygląd "niebieski" */
+  background:#0d6efd;
+  border:2px solid #0b5ed7;
+  color:#fff;
+  border-radius:10px;         /* jak reszta przycisków */
+  font-weight:bold;
+  white-space:nowrap;
+}
+#closeDocBtn.topBtn:active{ transform:scale(0.98); }
+
+#closeDocBtn:active{
+  transform:scale(0.98);
+}
+
+/* ✅ TYLKO klawiatura w modalu (cyfry 1-9, 0, ⌫, C, +) */
+#modal .keypad button{
+  margin: 0 !important;       /* usuwa 6px góra/dół z globalnego button */
+  width: 100% !important;     /* zostaje szerokość w kratce */
+  padding: 12px 6px;          /* większy przycisk */
+  font-size: 20px;            /* większe cyfry */
+  height: 52px;               /* stała wysokość */
+  border-radius: 10px;
+}
+
+/* ✅ odstępy w samej siatce klawiatury (modalu produktu) */
+#modal .keypad{
+  column-gap: 4px;
+  row-gap: 4px;
+}
+
+/* ✅ większy przycisk "+" na całą szerokość */
+#modal .keypad .plus{
+  font-size: 26px;
+  height: 56px;
+}
+#modal p{
+  margin: 2px 0;   /* zamiast domyślnych ~16px */
+}
+
+#modal #modalInput{
+  margin: 2px 0;   /* możesz dać np. 4px 0 */
+}
+
+#modalInfo{
+  font-size: 12px;
+}
+#modalTitle .modalKod{
+  font-size: 12px;      /* zmniejsza tylko kod */
+  font-weight: normal;
+  color: #666;
+}
+/* input + klawiatura w sekcji "Inny kod" */
+#altCodeSection .altCodeRow{
+  display:flex;
+  gap:6px;
+  align-items:center;
+}
+
+#altCodeInput{
+  flex:1;
+  width:100%;
+  height:38px;
+  padding:2px 8px;
+  font-size:16px;
+  border:2px solid #ccc;
+  box-sizing:border-box;
+}
+
+.altKbdBtn{
+  width:auto !important;
+  height:38px;
+  padding:0 10px;
+  border:2px solid #ccc;
+  background:#f0f0f0;
+  box-sizing:border-box;
+}
+.altKbdBtn:active{ transform:scale(0.98); }
+
+/* ===== TYLKO MODAL PRODUKTU: ciaśniej między tytułem a guzikami ===== */
+
+/* usuń luz w headerze (między tytułem a następną linią) */
+#modal .modalHeader{
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* tytuł bez marginesów + mniejsza wysokość linii */
+#modal #modalTitle{
+    font-size: 12px;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.05 !important;
+}
+
+/* guziki bliżej tytułu */
+#modal .modalTopActions{
+  margin-top: 0 !important;     /* było 2px, dajemy 0 */
+  padding-top: 0 !important;
+}
+
+/* jeśli dalej jest luz – to jest margines pierwszego <p> po guzikach */
+#modal .modalTopActions + p{
+  margin-top: 2px !important;   /* zmień np. na 0 */
+}
+
+/* ===== FIX: usuń przerwę między tytułem a przyciskami w MODALU PRODUKTU ===== */
+
+/* żeby można było pozycjonować X w prawym górnym rogu */
+#modal .modalBox{
+  position: relative;
+}
+
+/* header niech nie “robi” wysokości pod X */
+#modal .modalHeader{
+  align-items: flex-start;      /* zamiast center */
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* tytuł bez luzów, z miejscem na X po prawej */
+#modal #modalTitle{
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.05 !important;
+  padding-right: 46px;          /* miejsce na X */
+}
+
+/* X absolutnie -> nie powiększa wysokości nagłówka */
+#modal .closeBtn{
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: auto !important;
+  height: 32px;
+  padding: 0 10px;
+  line-height: 32px;
+  font-size: 18px;
+  border-radius: 999px;
+}
+
+/* przyciski bliżej tytułu */
+#modal .modalTopActions{
+  margin-top: 2px !important;
+  padding-top: 0 !important;
+}
+
+#modal .modalTopActions .miniBtn{
+  height: 24px !important;     /* było ~38 */
+  padding: 2px 8px !important; /* mniejsze */
+  font-size: 12px !important;  /* mniejszy tekst */
+  border-radius: 8px !important;
+  line-height: 1 !important;
+}
+#altCodesList{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+
+.altChip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:4px 8px;
+  border:1px solid #ccc;
+  border-radius:999px;
+  background:#f7f7f7;
+  font-size:12px;
+}
+
+.altChip button{
+  width:auto !important;
+  padding:0 6px;
+  margin:0 !important;
+  border:0;
+  background:transparent;
+  cursor:pointer;
+  font-size:14px;
+}
+#dataTable{
+  margin-top:0 !important;
+}
+/* czerwone liczby w modalu (gdy warunek spełniony) */
+.modalNumAlert{
+  color:#dc3545;
+  font-weight:bold;
+}
+/* ===== WGRANE DOKUMENTY: tabela bez scrolla poziomego ===== */
+#docsWrap{
+  overflow-x:hidden;          /* żadnego poziomego scrolla */
+}
+
+#docsWrap table{
+  width:100%;
+  border-collapse:collapse;
+  table-layout:fixed;         /* klucz do wrapowania */
+  font-size:8px;
+  border: 2px solid #ccc;
+  }
+
+#docsWrap th, #docsWrap td{
+  border:1px solid #ccc;
+  padding:0px;
+  text-align:left;
+  vertical-align:top;
+  white-space:normal;         /* pozwól zawijać */
+  overflow-wrap:anywhere;     /* zawijaj nawet długie ciągi */
+  word-break:break-word;
+  margin:0px;
+        /* fallback */
+}
+
+/* ✅ tylko komórka kosza jest klikalna jak "Nowa dost." */
+.docsTrashCell{
+  background:#dc3545;
+  color:#fff;
+  font-weight:bold;
+  cursor:pointer;
+  text-align:center;
+  user-select:none;
+}
+
+.docsTrashCell:active{
+  transform: scale(0.99);
+  filter: brightness(0.95);
+}
+
+.docsTrashIcon{
+  font-size:16px;
+}
+/* ✅ nagłówek kolumny kosza wyśrodkowany */
+.docsTrashHead{
+  text-align:center !important;
+  vertical-align:middle !important;
+}
+
+/* ✅ komórka kosza (wiersze) - idealnie na środku */
+.docsTrashCell{
+  background:#dc3545;
+  color:#fff;
+  font-weight:bold;
+  cursor:pointer;
+  user-select:none;
+
+  text-align:center !important;
+  vertical-align:middle !important;
+
+  /* centrowanie ikony w komórce */
+  padding:0 !important;
+}
+
+.docsTrashCell{
+  display:table-cell;   /* pewność że działa jak td */
+}
+
+/* ✅ ikonka kosza zawsze w środku */
+.docsTrashIcon{
+  font-size:16px;
+  line-height:1;
+  display:inline-block;
+  width:100%;
+  text-align:center;
+}
+
+/* klik efekt */
+.docsTrashCell:active{
+  transform: scale(0.99);
+  filter: brightness(0.95);
+}
+/* === FILTR DOKUMENTU (WGRANE DOKUMENTY) === */
+.docsRowActive td{
+  background:#bcbfc2;
+}
+
+/* ===== STATUS WIERSZA DOKUMENTU (WGRANE DOKUMENTY) ===== */
+.docsRowEmpty td:not(.docsTrashCell):not(.docsFilterCell){
+  background:#fff;
+}
+
+.docsRowOk td:not(.docsTrashCell):not(.docsFilterCell){
+  background:#4bd66c;   /* zielony */
+}
+
+.docsRowWarn td:not(.docsTrashCell):not(.docsFilterCell){
+  background:#ddbd55;   /* pomarańczowy */
+}
+
+/* żeby filtr (aktywny dokument) nie zabijał kolorów tła */
+.docsRowActive td{
+  background: inherit !important;
+}
+.docsRowActive{
+  outline:2px solid #0b5ed7;
+  outline-offset:-2px;
+}
+
+
+.docsFilterHead{
+  text-align:center !important;
+  vertical-align:middle !important;
+}
+
+.docsFilterCell{
+  background:#7799ce;
+  color:#fff;
+  font-weight:bold;
+  cursor:pointer;
+  user-select:none;
+  text-align:center !important;
+  vertical-align:middle !important;
+  padding:0 !important;
+}
+
+.docsFilterCell.active{
+  background:#28a745;
+  border-color:#1e7e34;
+}
+
+.docsFilterIcon{
+  font-size:16px;
+  line-height:1;
+  display:inline-block;
+  width:100%;
+  text-align:center;
+}
+
+.docsFilterCell:active{
+  transform: scale(0.99);
+  filter: brightness(0.95);
+}
+/* klikany wiersz (oprócz kosza) */
+#docsWrap tbody tr { cursor: pointer; }
+
+/* filtr: gdy nieaktywny i gdy brak sensu filtrowania (1 plik) */
+.docsFilterCell.disabled{
+  background:#e2e3e5;
+  border-color:#ccc;
+  color:#666;
+}
+
+/* kosz: wariant wyłączony (gdy 1 plik) */
+.docsTrashCell.disabled{
+  background:#e2e3e5;
+  border-color:#ccc;
+  color:#666;
+  cursor:not-allowed;
+}
+.docsTrashCell.disabled .docsTrashIcon{
+  opacity:0.6;
+}
+
+/* ===== OSTATNIE SKANY – stabilne kolumny (colgroup) ===== */
+#lastScansTable{
+  width:100%;
+  border-collapse:collapse;
+  table-layout:fixed;       /* klucz */
+  font-size:8px;
+}
+
+/* Szerokości kolumn – możesz tu korygować */
+#lastScansTable col.cTime{ width:40px; }
+#lastScansTable col.cCode{ width:70px; }
+#lastScansTable col.cDoc { width:100px; }
+#lastScansTable th:nth-child(5),
+#lastScansTable td:nth-child(5){
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+/* Nazwa (cName) bierze resztę */
+
+/* Wspólne */
+#lastScansTable th,
+#lastScansTable td{
+  box-sizing:border-box;
+  border:1px solid #ccc;
+  padding:1px !important;
+  line-height:1;
+  vertical-align:top;
+}
+
+/* Sztywne kolumny: nie rozpychają tabeli */
+#lastScansTable th:not(:nth-child(3)),
+#lastScansTable td:not(:nth-child(3)){
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* Nazwa: może się zawijać i nie rozwala szerokości */
+#lastScansTable th:nth-child(3),
+#lastScansTable td:nth-child(3){
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:break-word;
+}
+/* ===== FIX: pasek "Różnice + Szukaj (nazwa)" nie wyjeżdża poza ekran ===== */
+
+.filtersBar{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  width:100%;
+}
+
+/* ważne w flex: pozwala elementom się zwężać zamiast wypychać poza ekran */
+.searchWrap{
+  flex:1 1 auto;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+
+/* input ma się ROZCIĄGAĆ do końca */
+#nameFilter{
+  flex:1 1 auto;
+  min-width:0;
+  width:100%;
+  height:38px;          /* dopasuj jeśli chcesz mniejsze */
+  margin:0 !important;
+}
+
+/* przycisk C zawsze w ekranie */
+#clearNameFilterBtn{
+  flex:0 0 38px;
+  width:38px !important;
+  height:38px;          /* dopasuj jeśli chcesz mniejsze */
+  margin:0 !important;
+  padding:0;
+}
+
+/* opcjonalnie: żeby "Różnice" nie zabierało za dużo miejsca na wąskich ekranach */
+#btnDiscrep{
+  flex:0 0 110px;       /* było 80 + width 130 (mieszanka) */
+  width:110px;
+  height:38px;
+}
+@media (max-width:360px){
+  #btnDiscrep{ flex-basis:95px; width:95px; }
 }
 
   </style>
 </head>
-<body><h2>Piotr Bartosz – modul do sprawdzania dostaw BM</h2><label>Wczytaj plik Excel:</label> <input type="file" id="fileInput" accept=".xlsx,.xls">
+<body>
 
-<label>Skanuj kod kreskowy:</label>
 
-<div style="display:flex; gap:6px; align-items:center;">
-  <input type="text" id="barcodeInput" placeholder="Zeskanuj / wpisz kod" style="flex:1;" inputmode="none" autocomplete="off">
-  <button id="searchBtn" style="width:auto;">🔍</button>
-</div><button id="closeDocBtn">Zamknij dokument</button>
+<div class="topBar">
+<button id="closeDocBtn" class="fileBtn topBtn" type="button">
+  Podsumuj 📦
+</button>
+
+
+  <div class="topActions">
+    <button
+      id="mailReportBtn"
+      type="button"
+      onclick="openSupportMail()"
+      class="mailMiniBtn"
+      title="Wyślij mail: Raport"
+    >
+      ✉️ Raport
+    </button>
+
+    <button
+      id="mailProtocolBtn"
+      type="button"
+      onclick="openProtocolMail()"
+      class="mailMiniBtn"
+      title="Wyślij mail: Protokół"
+    >
+      ✉️ Protokół
+    </button>
+
+    
+  </div>
+</div>
+
+
+
+
+
+<div class="filePickerRow">
+  <label class="fileBtn" for="fileInput">Wczytaj plik</label>
+
+  <span id="filePickerStatus" class="fileStatus">wgraj plik dostawy</span>
+
+  <button id="clearAllBtn" type="button" onclick="clearDeliveryAll()">
+    🗑️Nowa dost.
+  </button>
+
+  <input type="file" id="fileInput" multiple
+         accept=".xlsx,.xls,.xml,application/xml,text/xml">
+</div>
+
+
+
+<div class="scanRow">
+
+  <button
+    id="continuousScanBtn"
+    type="button"
+    onclick="toggleContinuousScan()"
+    class="scanRowBtn scanPlusBtn"
+  >
+    📱  ON
+  </button>
+
+  <input
+    type="text"
+    id="barcodeInput"
+    placeholder="Zeskanuj / wpisz kod"
+    class="scanRowInput"
+    inputmode="none"
+    autocomplete="off"
+  >
+
+  <button
+    id="kbdBtn"
+    type="button"
+    class="scanRowBtn"
+    title="Wpisz kod ręcznie"
+    onclick="openManualCodeModal()"
+  >⌨️</button>
+
+  <button
+    id="searchBtn"
+    type="button"
+    class="scanRowBtn"
+  >🔍</button>
+
+</div>
+
+
+
+<!-- WGRANE DOKUMENTY -->
+<div style="margin:0px 0;">
+  <button id="docsToggleBtn" type="button" onclick="toggleDocs()"
+          style="width:100%; text-align:left; font-weight:bold;">
+    ▶ WGRANE DOKUMENTY (0)
+  </button>
+
+  <div id="docsWrap" style="display:none; margin-top:0px; border:1px solid #ccc; border-radius:0px; padding:1px;">
+    <div id="docsInfo" style="font-size:8px; color:#444;"></div>
+  </div>
+</div>
+
+
+<!-- OSTATNIE SKANY -->
+<div style="margin:0px 0;">
+  <button id="lastScansToggleBtn" type="button" onclick="toggleLastScans()"
+          style="width:100%; text-align:left; font-weight:bold;">
+    ▶ OSTATNIE SKANY
+  </button>
+
+  <div id="lastScansWrap" style="display:none; margin-top:0px; border:1px solid #ccc; border-radius:0px; padding:0px;">
+    <div style="overflow-x:hidden;">
+
+    <table id="lastScansTable">
+  <colgroup>
+    <col class="cTime">
+    <col class="cCode">
+    <col class="cName">
+    <col class="cDoc">
+    <col class="cPlus">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>Czas</th>
+      <th>Kod</th>
+      <th>Nazwa</th>
+      <th>Dok.</th>
+      <th>Ost. +</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+   <button id="lastScansShowAllBtn" type="button" style="margin-top:8px; width:100%;" onclick="showAllLastScans()">
+  Pokaż wszystkie
+</button>
+
+  </div>
+</div>
+
+
+
+
+
+
+
+
 
 <div id="summaryModal">
   <div class="modalBox">
@@ -69,70 +996,234 @@ tr.nie { background: #e2e3e5; }
     <div id="summaryContent"></div>
     <button onclick="closeSummary()">Zamknij</button>
   </div>
-</div><table id="dataTable">
+</div>
+ 
+<div class="filtersBar">
+  <button id="btnDiscrep" type="button">👁Różnice</button>
+
+  <div class="searchWrap">
+    <input id="nameFilter" type="text" placeholder="Szukaj (nazwa)..." autocomplete="off">
+    <button id="clearNameFilterBtn" type="button" class="clearBtn" title="Wyczyść">C</button>
+  </div>
+</div>
+
+<table id="dataTable">
   <thead>
     <tr>
-      <th>Kod</th><th>Nazwa</th><th>Dostawa</th><th>Zeskan.</th><th>Brak</th><th>Nadwyzka</th><th>Status</th><th></th>
+   <th>LP</th>
+<th>Kod</th>
+<th>Nazwa</th>
+<th>Dostawa</th>
+<th>Zeskan.</th>
+<th>Brak</th>
+<th>Nadw.</th>
+<th>Uszk.</th>
+<th>📷</th>
+<th>Status</th>
+<th></th>
+
+
     </tr>
   </thead>
   <tbody></tbody>
-</table><!-- MODAL PRODUKTU --><div id="modal">
+</table>
+
+<!-- MODAL PRODUKTU -->
+<div id="modal">
   <div class="modalBox">
     <div class="modalHeader">
       <h3 id="modalTitle"></h3>
       <button class="closeBtn" onclick="closeModal()">X</button>
-    </div><button id="altCodeBtn" onclick="toggleAltCode()" style="background:#6c757d; color:#fff;">Inny kod kreskowy</button>
-<div id="altCodeSection" style="display:none; border:1px dashed #ccc; padding:8px; border-radius:8px;">
-  <p style="margin:4px 0;">Wpisz inny kod:</p>
-  <input type="text" id="altCodeInput" readonly inputmode="none" autocomplete="off">
-  <div class="keypad">
-    <button onclick="pressAltKey('1')">1</button><button onclick="pressAltKey('2')">2</button><button onclick="pressAltKey('3')">3</button>
-    <button onclick="pressAltKey('4')">4</button><button onclick="pressAltKey('5')">5</button><button onclick="pressAltKey('6')">6</button>
-    <button onclick="pressAltKey('7')">7</button><button onclick="pressAltKey('8')">8</button><button onclick="pressAltKey('9')">9</button>
-    <button onclick="pressAltKey('0')">0</button><button onclick="backAlt()">⌫</button><button onclick="clearAlt()">C</button>
-    <button class="plus span3" onclick="saveAltCode()">Zapisz kod</button>
+    </div>
+
+<div class="modalTopActions">
+  <button id="altCodeBtn" class="miniBtn" type="button" onclick="toggleAltCode()">🏷️ + Kod</button>
+  <button id="infoBtn" class="miniBtn" type="button">💬 + Info</button>
+  <button id="damageBtn" class="miniBtn" type="button">💥+ Uszk.</button>
+</div>
+
+<div id="altCodeSection" style="display:none;">
+
+  
+  <div class="altCodeRow">
+    <input type="text" id="altCodeInput"
+           inputmode="none" autocomplete="off"
+           placeholder="Dodaj kod skan lub klawiatura ->" />
+
+    <button type="button" id="altKbdBtn" class="altKbdBtn" title="Wpisz ręcznie"
+            onclick="toggleAltKeypad(event)">⌨️</button>
+  </div>
+  <div id="altCodesList" style="margin:6px 0 0 0;"></div>
+
+  <div id="altKeypadWrap" style="display:none; margin-top:8px;">
+    <div class="keypad">
+      <button type="button" onclick="pressAltKey('1')">1</button><button type="button" onclick="pressAltKey('2')">2</button><button type="button" onclick="pressAltKey('3')">3</button>
+      <button type="button" onclick="pressAltKey('4')">4</button><button type="button" onclick="pressAltKey('5')">5</button><button type="button" onclick="pressAltKey('6')">6</button>
+      <button type="button" onclick="pressAltKey('7')">7</button><button type="button" onclick="pressAltKey('8')">8</button><button type="button" onclick="pressAltKey('9')">9</button>
+      <button type="button" onclick="pressAltKey('0')">0</button><button type="button" onclick="backAlt()">⌫</button><button type="button" onclick="clearAlt()">C</button>
+      <button id="altSaveBtn" type="button" class="plus span3" onclick="saveAltCode()">Zapisz kod</button>
+    </div>
+  </div>
+
+</div>
+
+
+
+  <p id="modalLine"></p>
+   <div id="fillMissingWrap" style="display:none; margin:8px 0;"></div>
+    <input type="text" id="modalInput" readonly>
+    <div class="keypad">
+      <button onclick="pressKey('1')">1</button><button onclick="pressKey('2')">2</button><button onclick="pressKey('3')">3</button>
+      <button onclick="pressKey('4')">4</button><button onclick="pressKey('5')">5</button><button onclick="pressKey('6')">6</button>
+      <button onclick="pressKey('7')">7</button><button onclick="pressKey('8')">8</button><button onclick="pressKey('9')">9</button>
+      <button onclick="pressKey('0')">0</button><button onclick="backspace()">⌫</button><button onclick="clearInput()">C</button>
+      <button id="qtyActionBtn" class="plus span3" onclick="handlePlus()">+</button>
+    </div>
   </div>
 </div>
 
-<p>Ilosc w dostawie: <strong><span id="modalQty"></span></strong></p>
-<p id="modalInfo"></p>
-<button id="fillMissingBtn" onclick="fillMissing()" style="display:none; background:#007bff; color:#fff;"></button>
-<input type="text" id="modalInput" readonly>
-<div class="keypad">
-  <button onclick="pressKey('1')">1</button><button onclick="pressKey('2')">2</button><button onclick="pressKey('3')">3</button>
-  <button onclick="pressKey('4')">4</button><button onclick="pressKey('5')">5</button><button onclick="pressKey('6')">6</button>
-  <button onclick="pressKey('7')">7</button><button onclick="pressKey('8')">8</button><button onclick="pressKey('9')">9</button>
-  <button onclick="pressKey('0')">0</button><button onclick="backspace()">⌫</button><button onclick="clearInput()">C</button>
-  <button class="plus span3" onclick="handlePlus()">+</button>
+<!-- MODAL NIEZNANY -->
+<!-- MODAL RĘCZNEGO WPISYWANIA KODU -->
+<div id="manualCodeModal">
+  <div class="modalBox">
+    <div class="modalHeader">
+      <h3>Wpisz kod ręcznie</h3>
+      <button class="closeBtn" onclick="closeManualCodeModal()">X</button>
+    </div>
+    <p style="margin:6px 0;">Kod kreskowy:</p>
+    <input type="text" id="manualCodeInput" inputmode="numeric" autocomplete="off" placeholder="Wpisz kod" style="border:2px solid #ccc;">
+    <div style="margin-top:10px;">
+  <button id="manualCodeSearchBtn" style="width:100%; background:#28a745; color:#fff;" onclick="manualCodeSearch()">Szukaj</button>
+</div>
+  </div>
 </div>
 
-  </div>
-</div><!-- MODAL NIEZNANY --><div id="unknownModal">
+<div id="unknownModal">
   <div class="modalBox">
     <div class="modalHeader">
       <h3>Nieznany produkt</h3>
       <button class="closeBtn" onclick="closeUnknownModal()">X</button>
     </div>
     <p>Kod kreskowy:</p>
-    <strong id="unknownCode"></strong><div id="unknownAddSection" style="display:none;">
-  <label>Nazwa produktu:</label>
-  <input type="text" id="unknownName">
-  <label>Ilość:</label>
-  <input type="text" id="unknownQty" readonly>
-  <div class="keypad">
-    <button onclick="pressUnknown('1')">1</button><button onclick="pressUnknown('2')">2</button><button onclick="pressUnknown('3')">3</button>
-    <button onclick="pressUnknown('4')">4</button><button onclick="pressUnknown('5')">5</button><button onclick="pressUnknown('6')">6</button>
-    <button onclick="pressUnknown('7')">7</button><button onclick="pressUnknown('8')">8</button><button onclick="pressUnknown('9')">9</button>
-    <button onclick="pressUnknown('0')">0</button><button onclick="backUnknown()">⌫</button><button onclick="clearUnknown()">C</button>
+    <strong id="unknownCode"></strong>
+
+    <div id="unknownAddSection" style="display:none;">
+      <label>Nazwa produktu:</label>
+      <input type="text" id="unknownName">
+      <label>Ilość:</label>
+      <input type="text" id="unknownQty" readonly>
+      <div class="keypad">
+        <button onclick="pressUnknown('1')">1</button><button onclick="pressUnknown('2')">2</button><button onclick="pressUnknown('3')">3</button>
+        <button onclick="pressUnknown('4')">4</button><button onclick="pressUnknown('5')">5</button><button onclick="pressUnknown('6')">6</button>
+        <button onclick="pressUnknown('7')">7</button><button onclick="pressUnknown('8')">8</button><button onclick="pressUnknown('9')">9</button>
+        <button onclick="pressUnknown('0')">0</button><button onclick="backUnknown()">⌫</button><button onclick="clearUnknown()">C</button>
+      </div>
+    </div>
+
+    <button id="retryBtn" onclick="retryScan()">Spróbuj ponownie</button>
+    <button id="addUnknownBtn" onclick="showAddUnknown()">Dodaj niezgodność</button>
+    <button id="confirmUnknownBtn" onclick="confirmUnknown()" style="display:none;">Dodaj do dokumentów</button>
+  </div>
+</div>
+<!-- MODAL INFO (komentarz magazyniera) -->
+<div id="infoModal">
+  <div class="modalBox">
+    <div class="modalHeader">
+      <h3>💬 Komentarz do pozycji</h3>
+      <button class="closeBtn" onclick="closeInfoModal()">X</button>
+    </div>
+
+    <div style="font-size:13px; margin:6px 0 10px 0;">
+      <div><strong id="infoModalTitle"></strong></div>
+      <div style="color:#666;" id="infoModalSub"></div>
+    </div>
+
+
+    <textarea id="infoText"
+              placeholder="Wpisz komentarz dla informatyka / uwagi magazyniera..."
+              style="width:100%; min-height:140px; font-size:16px; padding:10px; border:2px solid #ccc; border-radius:10px; box-sizing:border-box;"
+              autocomplete="off"></textarea>
+
+    <div style="display:flex; gap:8px; margin-top:10px;">
+      <button type="button" class="miniBtn" style="background:#6c757d;" onclick="closeInfoModal()">Anuluj</button>
+      <button type="button" class="miniBtn" style="background:#28a745; border-color:#1e7e34;" onclick="saveInfoComment()">Zapisz</button>
+    </div>
+  </div>
+</div>
+    <div id="damageModal">
+  <div class="modalBox">
+
+    <div class="modalHeader">
+      <h3 style="margin:0;">💥 Uszkodzenie produktu</h3>
+
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button type="button" class="miniBtn"
+                style="background:#0d6efd; border-color:#0b5ed7;"
+                onclick="triggerDamagePhotoPick()" title="Dodaj zdjęcie">
+          📷 Zdjęcie
+        </button>
+        <button class="closeBtn" onclick="closeDamageModal()">X</button>
+      </div>
+    </div>
+
+    <div style="font-size:13px; margin:6px 0 10px 0;">
+      <div><strong id="damageModalTitle"></strong></div>
+      <div style="color:#666;" id="damageModalSub"></div>
+    </div>
+
+    <label style="display:block; font-size:14px; margin-top:6px;">Ilość uszkodzona:</label>
+    <input id="damageQty" type="number" inputmode="numeric" min="0"
+           style="width:100%; font-size:16px; padding:10px; border:2px solid #ccc; border-radius:10px; box-sizing:border-box;"
+           placeholder="np. 1">
+
+    <label style="display:block; font-size:14px; margin-top:10px;">Opis uszkodzenia:</label>
+    <textarea id="damageDesc"
+              placeholder="Wpisz opis uszkodzenia..."
+              style="width:100%; min-height:120px; font-size:16px; padding:10px; border:2px solid #ccc; border-radius:10px; box-sizing:border-box;"
+              autocomplete="off"></textarea>
+
+    <div style="display:flex; gap:8px; margin-top:10px;">
+      <button type="button" class="miniBtn" style="background:#6c757d;" onclick="closeDamageModal()">Anuluj</button>
+      <button type="button" class="miniBtn" style="background:#28a745; border-color:#1e7e34;" onclick="saveDamage()">Zapisz</button>
+    </div>
+
+    <!-- ✅ TU MAJĄ BYĆ ZDJĘCIA: POD ANULUJ / ZAPISZ -->
+    <div id="damagePhotosWrap" style="margin-top:12px; display:none;">
+      <div style="font-size:13px; color:#555; margin-bottom:6px;">
+        <strong>Zdjęcia uszkodzeń:</strong>
+      </div>
+      <div id="damagePhotosGrid" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+    </div>
+
   </div>
 </div>
 
-<button id="retryBtn" onclick="retryScan()">Spróbuj ponownie</button>
-<button id="addUnknownBtn" onclick="showAddUnknown()">Dodaj niezgodność</button>
-<button id="confirmUnknownBtn" onclick="confirmUnknown()" style="display:none;">Dodaj do dokumentów</button>
 
+<input id="damagePhotoInput"
+       type="file"
+       accept="image/*"
+       capture="environment"
+       multiple
+       style="display:none;" />
+
+
+<div id="photoViewerModal">
+  <div class="modalBox" style="max-width:520px;">
+    <div class="modalHeader">
+      <h3 style="margin:0;">Zdjęcie</h3>
+      <button class="closeBtn" onclick="closePhotoViewer()">X</button>
+    </div>
+    <div id="photoViewerCaption" style="font-size:13px; color:#666; margin:6px 0 10px 0;"></div>
+    <img id="photoViewerImg" alt="Zdjęcie" style="width:100%; border-radius:10px; border:1px solid #ddd;">
   </div>
-</div><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><script>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+
+
+
 // ===== STABILNA LOGIKA JS – BEZ DUPLIKATÓW =====
 let products = [];
 let activeIndex = null;
@@ -143,68 +1234,1858 @@ let unknownCodeCache = null;
 let editMode = false;
 let currentInputCode = null;
 let currentProductKod = null;
+let sourceFiles = []; // [{id,name,base,supplier,docNo,ext}]
+let audioCtx = null;
+let isContinuousScan = false;
+let scanBusy = false;
+let scanBusyTimer = null;
+let lastScansExpanded = false;
+let lastScansShowAll = false;
+let docsExpanded = false;
+let viewMode = 'ALL';     // 'ALL' | 'DISCREP'
+let sortMode = 'LP_ASC';  // 'LP_ASC' (na start)
+let searchTerm = '';      // tekst z pola szukaj
+let activeDocFilterIds = new Set(); // multi-select gdy >=3 dokumenty
+
+const nameFilterEl = document.getElementById('nameFilter');
+const clearNameBtn = document.getElementById('clearNameFilterBtn');
+
+function updateClearNameBtn(){
+  if (!nameFilterEl || !clearNameBtn) return;
+  clearNameBtn.style.display = (String(nameFilterEl.value || '').trim().length > 0) ? 'block' : 'none';
+}
+
+if (nameFilterEl) {
+  nameFilterEl.addEventListener('input', () => {
+    searchTerm = String(nameFilterEl.value || '').trim().toLowerCase(); 
+    updateClearNameBtn();
+    renderTable();
+  });
+}
+
+
+if (clearNameBtn) {
+  clearNameBtn.addEventListener('click', () => {
+    if (!nameFilterEl) return;
+    nameFilterEl.value = '';
+    searchTerm = '';                     // ✅ reset filtra
+    updateClearNameBtn();
+    renderTable();                       // ✅ tabela bez filtra
+    focusScan();                         // ✅ fokus na skanowanie (barcodeInput)
+  });
+}
+
+
+// na start
+updateClearNameBtn();
+
+
+// ===== DEBUG MOBILE: pokaż błędy zamiast "ciszy" =====
+window.onerror = function (msg, src, line, col, err) {
+  alert("JS ERROR:\n" + msg + "\n" + (src || "") + "\nline: " + line + " col: " + col);
+};
+
+window.onunhandledrejection = function (e) {
+  alert("PROMISE ERROR:\n" + (e.reason && e.reason.message ? e.reason.message : String(e.reason)));
+};
+
+if (!String.prototype.replaceAll) {
+  String.prototype.replaceAll = function (search, replacement) {
+    return this.split(search).join(replacement);
+  };
+}
+
+function toggleDocs() {
+  docsExpanded = !docsExpanded;
+
+  const wrap = document.getElementById('docsWrap');
+  const btn  = document.getElementById('docsToggleBtn');
+  if (!wrap || !btn) return;
+
+  wrap.style.display = docsExpanded ? 'block' : 'none';
+  renderDocsInfo(); // odświeży napis + listę
+}
+
+function resolveDocLabel(docId) {
+  // Jedyny przypadek, kiedy NIE ma numeru dokumentu:
+  // produkt/scan nie ma powiązania z żadnym dokumentem z plików
+  if (!docId || docId === 'noDoc') return 'Brak dokumentu';
+
+  // legacy (stare logi) – jeśli coś zostało w localStorage:
+  if (docId === 'ALL' || docId === 'SUM') return '';
+
+  const d = (sourceFiles || []).find(x => x.id === docId);
+  if (!d) return '';
+
+  // TYLKO numer dokumentu
+  return String(d.docNo || '').trim();
+}
+
+
+
+function getDocLabel(doc) {
+  // doc.docNo jeśli masz, inaczej base/nazwa
+  return (doc && (doc.docNo || doc.base || doc.name)) ? (doc.docNo || doc.base || doc.name) : 'DOK';
+}
+
+function allocateScannedToDocs(p) {
+  // Jeśli mamy docScanned – to jest źródło prawdy (bo user może edytować per dokument)
+  const out = {};
+  const ds = p && p.docScanned ? p.docScanned : {};
+
+  // bierzemy tylko dokumenty ze sourceFiles (żeby nie pokazywać "starych" kluczy)
+  for (const doc of (sourceFiles || [])) {
+    const v = Number(ds[doc.id] || 0);
+    if (v > 0) out[doc.id] = v;
+  }
+
+  const sumByDocs = Object.values(out).reduce((a,b)=>a+Number(b||0),0);
+  const total = Number(p?.zeskanowane || 0);
+
+  // nadmiar poza dokumentami (np. skany dodane, gdy brak dokumentu)
+  const extra = Math.max(0, total - sumByDocs);
+
+  return { scannedByDoc: out, extra };
+}
+
+
+function buildDocDiscrepancyRows() {
+  const rows = []; 
+  // rows: { lp, kod, nazwa, docLabel, expected, scanned, brak, nadw, extraFlag }
+
+  products.forEach((p, idx) => {
+    const expectedTotal = Number(p.ilosc || 0);
+    const scannedTotal  = Number(p.zeskanowane || 0);
+
+    // interesują nas tylko pozycje, gdzie jest jakakolwiek różnica lub uszkodzenie
+    const dmg = Number(p.damageQty || 0) > 0;
+    const diff = (expectedTotal !== scannedTotal) || dmg;
+    if (!diff) return;
+
+    // rozpisanie skanów na dokumenty wg Twojej funkcji
+    const { scannedByDoc, extra } = allocateScannedToDocs(p);
+
+    // per dokument: oczekiwane vs przypisane skany
+    for (const doc of (sourceFiles || [])) {
+      const exp = Number(p.docExpected?.[doc.id] || 0);
+      if (exp <= 0) continue;
+
+      const scn = Number(scannedByDoc?.[doc.id] || 0);
+      const brak = Math.max(0, exp - scn);
+      const nadw = Math.max(0, scn - exp);
+
+      // pokaż wiersz tylko jeśli coś się nie zgadza (brak albo nadwyżka)
+      if (brak > 0 || nadw > 0) {
+        rows.push({
+          lp: idx + 1,
+          kod: p.kod,
+          nazwa: p.nazwa,
+          docLabel: (doc.docNo || doc.base || doc.name || 'DOK'),
+          expected: exp,
+          scanned: scn,
+          brak,
+          nadw,
+          extraFlag: false
+        });
+      }
+    }
+
+    // jeśli zeskanowano więcej niż suma dokumentów, pokaż „nadmiar poza dokumentami”
+    if (extra > 0) {
+      rows.push({
+        lp: idx + 1,
+        kod: p.kod,
+        nazwa: p.nazwa,
+        docLabel: 'NADMIAR (poza dokumentami)',
+        expected: expectedTotal,
+        scanned: expectedTotal + extra,
+        brak: 0,
+        nadw: extra,
+        extraFlag: true
+      });
+    }
+  });
+
+  return rows;
+}
+
+
+
+function getDeliveryLabel() {
+  if (!sourceFiles.length) return 'brak_dokumentow';
+  if (sourceFiles.length === 1) return getBaseFileName(sourceFiles[0].name);
+  // multi – krótka etykieta
+  return `MULTI_${sourceFiles.length}_DOCS`;
+}
+
+
+function lockScan(ms = 650) {
+  scanBusy = true;
+  if (scanBusyTimer) clearTimeout(scanBusyTimer);
+  scanBusyTimer = setTimeout(() => {
+    scanBusy = false;
+  }, ms);
+}
+function formatScanTime(d) {
+  if (!d) return '--';
+  const dd = String(d.getDate()).padStart(2,'0');
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  const hh = String(d.getHours()).padStart(2,'0');
+  const mi = String(d.getMinutes()).padStart(2,'0');
+  const ss = String(d.getSeconds()).padStart(2,'0');
+  return `${hh}:${mi}:${ss}`; //`${dd}.${mm} ${hh}:${mi}:${ss}`;
+}
+
+(function bindModalTopButtons(){
+  const info = document.getElementById('infoBtn');
+  const dmg  = document.getElementById('damageBtn');
+
+  if (info) info.addEventListener('click', openInfoModal);
+    if (dmg)  dmg.addEventListener('click', openDamageModal);
+
+})();
+
+let clearConfirmExpected = null;
+
+function openClearConfirm() {
+  // losowy kod 4-cyfrowy (z zerami na początku)
+  clearConfirmExpected = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+
+  const m = document.getElementById('clearConfirmModal');
+  const codeEl = document.getElementById('clearConfirmCode');
+  const inp = document.getElementById('clearConfirmInput');
+
+  if (!m || !codeEl || !inp) return;
+
+  codeEl.textContent = clearConfirmExpected;
+  inp.value = '';
+
+  m.style.display = 'block';
+}
+
+function closeClearConfirm() {
+  const m = document.getElementById('clearConfirmModal');
+  if (m) m.style.display = 'none';
+  focusScan();
+}
+
+function pressClearKey(d) {
+  const inp = document.getElementById('clearConfirmInput');
+  if (!inp) return;
+  if (inp.value.length >= 4) return;
+  inp.value += String(d);
+}
+
+function backClearKey() {
+  const inp = document.getElementById('clearConfirmInput');
+  if (!inp) return;
+  inp.value = inp.value.slice(0, -1);
+}
+
+function clearClearInput() {
+  const inp = document.getElementById('clearConfirmInput');
+  if (inp) inp.value = '';
+}
+
+function confirmClearDelivery() {
+  const inp = document.getElementById('clearConfirmInput');
+  const typed = inp ? String(inp.value || '') : '';
+
+  if (typed !== clearConfirmExpected) {
+    alert('Błędny kod. Nie wyczyszczono.');
+    return;
+  }
+
+  // OK — czyścimy
+  closeClearConfirm();
+
+  sourceFiles = [];
+  products = [];
+  scanLog = [];
+  scanStartTime = null;
+  lastScanTime = null;
+
+  saveState();
+  renderDocsInfo();
+  updateFilePickerStatus();
+  renderTable();
+  focusScan();
+activeDocFilterIds.clear();
+}
+
+// ===== USUWANIE JEDNEGO DOKUMENTU (modal jak "Nowa dost.") =====
+let removeDocConfirmExpected = null;
+let removeDocTargetId = null;
+
+function requestRemoveDoc(docId) {
+  // zabezpieczenie: nie pozwól usunąć ostatniego dokumentu
+  if (!Array.isArray(sourceFiles) || sourceFiles.length <= 1) {
+    alert('Nie można usunąć ostatniego dokumentu.');
+    return;
+  }
+
+  const d = (sourceFiles || []).find(x => x.id === docId);
+  if (!d) return;
+
+  removeDocTargetId = docId;
+  removeDocConfirmExpected = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+
+  const m = document.getElementById('removeDocConfirmModal');
+  const codeEl = document.getElementById('removeDocConfirmCode');
+  const inp = document.getElementById('removeDocConfirmInput');
+  const titleEl = document.getElementById('removeDocConfirmTitle');
+  const msgEl = document.getElementById('removeDocConfirmMsg');
+
+  if (!m || !codeEl || !inp || !titleEl || !msgEl) return;
+
+  // ✅ tytuł z nazwą pliku
+  titleEl.textContent = `🗑️ Potwierdź usunięcie pliku: "${String(d.name || '')}"`;
+
+  msgEl.innerHTML = `Aby usunąć plik wpisz kod:`;  // wygląd jak w "Nowa dost."
+
+  codeEl.textContent = removeDocConfirmExpected;
+  inp.value = '';
+
+  m.style.display = 'block';
+}
+
+function closeRemoveDocConfirm() {
+  const m = document.getElementById('removeDocConfirmModal');
+  if (m) m.style.display = 'none';
+  removeDocConfirmExpected = null;
+  removeDocTargetId = null;
+  focusScan();
+}
+
+function pressRemoveDocKey(d) {
+  const inp = document.getElementById('removeDocConfirmInput');
+  if (!inp) return;
+  if (inp.value.length >= 4) return;
+  inp.value += String(d);
+}
+
+function backRemoveDocKey() {
+  const inp = document.getElementById('removeDocConfirmInput');
+  if (!inp) return;
+  inp.value = inp.value.slice(0, -1);
+}
+
+function clearRemoveDocInput() {
+  const inp = document.getElementById('removeDocConfirmInput');
+  if (inp) inp.value = '';
+}
+
+function confirmRemoveDoc() {
+  const inp = document.getElementById('removeDocConfirmInput');
+  const typed = inp ? String(inp.value || '') : '';
+
+  if (!removeDocTargetId) return;
+
+  if (typed !== removeDocConfirmExpected) {
+    alert('Błędny kod. Nie usunięto pliku.');
+    return;
+  }
+
+  // OK -> usuń doc
+  doRemoveDoc(removeDocTargetId);
+
+  closeRemoveDocConfirm();
+}
+
+function doRemoveDoc(docId) {
+  // usuń z sourceFiles
+  sourceFiles = (sourceFiles || []).filter(d => d.id !== docId);
+if (activeDocFilterIds.has(docId)) activeDocFilterIds.delete(docId);
+
+  // usuń powiązania w produktach
+  (products || []).forEach(p => {
+    if (!p) return;
+
+    if (p.docExpected && p.docExpected[docId] !== undefined) delete p.docExpected[docId];
+    if (p.docLines    && p.docLines[docId]    !== undefined) delete p.docLines[docId];
+    if (p.docScanned  && p.docScanned[docId]  !== undefined) delete p.docScanned[docId];
+
+    // przelicz sumy po usunięciu dokumentu
+    if (!p.docExpected) p.docExpected = {};
+    if (!p.docScanned)  p.docScanned  = {};
+
+    const expSum = Object.values(p.docExpected).reduce((a,b)=>a+Number(b||0),0);
+    const scnSum = Object.values(p.docScanned).reduce((a,b)=>a+Number(b||0),0);
+
+    p.ilosc = expSum;
+    p.zeskanowane = scnSum;
+  });
+
+  // (opcjonalnie) usuń produkty, które po usunięciu dokumentu są "puste"
+  // zostawiamy dodane ręcznie (added=true) lub takie z uszkodzeniami/info/alt
+  products = (products || []).filter(p => {
+    if (!p) return false;
+    if (p.added) return true;
+
+    const hasExpected = Number(p.ilosc || 0) > 0;
+    const hasScans    = Number(p.zeskanowane || 0) > 0;
+    const hasDmg      = Number(p.damageQty || 0) > 0;
+    const hasInfo     = String(p.infoComment || '').trim().length > 0;
+    const hasAlt      = Array.isArray(p.altCodes) && p.altCodes.length > 0;
+
+    // jeśli po usunięciu dokumentu nie ma nic — wywal z listy
+    return hasExpected || hasScans || hasDmg || hasInfo || hasAlt;
+  });
+
+  saveState();
+  renderDocsInfo();
+  updateFilePickerStatus();
+  renderTable();
+  renderLastScansTable();
+  focusScan();
+}
+
+
+// stara nazwa przycisku zostaje, tylko wywołuje modal:
+function clearDeliveryAll() {
+  openClearConfirm();
+}
+
+
+function showAllLastScans() {
+  lastScansShowAll = !lastScansShowAll;
+  renderLastScansTable();
+}
+
+function renderDocsInfo() {
+  const infoEl = document.getElementById('docsInfo');
+  const btn    = document.getElementById('docsToggleBtn');
+  const wrap   = document.getElementById('docsWrap');
+
+  const count = Array.isArray(sourceFiles) ? sourceFiles.length : 0;
+  const globalExtra = computeNoDocExtras();
+
+  // usuń z filtra ID dokumentów, które już nie istnieją
+  const existingIds = new Set((sourceFiles || []).map(d => d.id));
+  for (const id of Array.from(activeDocFilterIds)) {
+    if (!existingIds.has(id)) activeDocFilterIds.delete(id);
+  }
+
+  // jeśli 0/1 dokument -> filtr off
+  if (count <= 1) activeDocFilterIds.clear();
+
+  // jeśli dokładnie 2 dokumenty -> maks 1 zaznaczony (jak było)
+  if (count === 2 && activeDocFilterIds.size > 1) {
+    const first = activeDocFilterIds.values().next().value;
+    activeDocFilterIds = new Set([first]);
+  }
+
+  const filterOn = (count > 1 && activeDocFilterIds.size > 0);
+  const filterIcon = filterOn ? ' ⚠️ Filtr 🔎' : '';
+
+  // ✅ NOWE: jeśli wszystkie dokumenty są zgodne -> zielony pasek + napis ZGODNE
+  const hasGlobalExtra = (globalExtra.extraPos > 0);
+
+  const allDocsOk = (count > 0) && !hasGlobalExtra && (sourceFiles || []).every(d => {
+    const st = computeDocStats(d.id);
+    // definicja "zgodny" taka sama jak zielony wiersz dokumentu
+    return (
+      st.totalPos > 0 &&
+      st.ok === st.totalPos &&
+      st.diff === 0 &&
+      st.extraPos === 0 &&
+      st.damages === 0 &&
+      st.photos === 0
+    );
+  });
+
+  if (btn) {
+    btn.innerHTML =
+      (docsExpanded ? '▼' : '▶') +
+      ` WGRANE DOKUMENTY (${count}📄${filterIcon})` +
+      (allDocsOk ? ' <strong>ZGODNE</strong>' : '');
+
+    if (allDocsOk) {
+      btn.style.background = '#4bd66c';   // jak w zielonym wierszu
+      btn.style.borderColor = '#1e7e34';
+      btn.style.color = '#000';
+    } else {
+      btn.style.background = '';
+      btn.style.borderColor = '';
+      btn.style.color = '';
+    }
+  }
+
+  if (!infoEl) return;
+
+  if (count === 0) {
+    infoEl.innerHTML = '<em>Brak wgranych dokumentów.</em>';
+    if (wrap) wrap.style.display = docsExpanded ? 'block' : 'none';
+    return;
+  }
+
+  if (!docsExpanded) {
+    if (wrap) wrap.style.display = 'none';
+    return;
+  }
+
+  if (wrap) wrap.style.display = 'block';
+
+  const canFilterRows = (count > 1);
+  const canDeleteDocs = (count > 1);
+
+  let extraHtml = '';
+  if (globalExtra.extraPos > 0) {
+    extraHtml = `<div style="padding:4px; color:#dc3545; font-weight:bold; font-size:12px;">
+      ⚠️ Poza dokumentami: ${globalExtra.extraPos} pozycji (łącznie ${globalExtra.extraQty} szt.)
+    </div>`;
+  }
+
+  // ✅ NOWY UKŁAD KOLUMN:
+  // LP | (FILTR) | Plik | Dostawca | Nr dok. | Dok | Niezg. | Uszk. | Inf | Alt | 📷 | 🗑️
+  let html = extraHtml + `
+    <table>
+      <thead>
+        <tr>
+          <th style="width:5px;">LP</th>
+          <th class="docsFilterHead" style="width:16px;">Filtr🔎</th>
+          <th style="width:30px;">Plik</th>
+          <th style="width:20px;">Dostawca</th>
+          <th style="width:30px;">Nr dok.</th>
+          <th style="width:12px;">Dok</th>
+          <th style="width:10px;">Niezg.</th>
+          <th style="width:10px;">Uszk.</th>
+          <th style="width:10px;">Inf</th>
+          <th style="width:10px;">Alt</th>
+          <th style="width:10px;">📷</th>
+          <th class="docsTrashHead" style="width:20px;">🗑️</th>
+        </tr>
+      </thead>
+      <tbody>
+  `;
+
+  sourceFiles.forEach((d, idx) => {
+    const sup   = String(d.supplier || '').trim() || '-';
+    const docNo = String(d.docNo || '').trim() || '-';
+
+    const st = computeDocStats(d.id);
+    const totals = computeDocTotals(d.id);
+
+    const dokVal = `${st.ok + st.extraPos}/${st.totalPos}`;
+    const isActive = activeDocFilterIds.has(d.id);
+
+    /*
+      LOGIKA KOLORÓW:
+      - białe: nic nie zeskanowano + brak uszk./zdjęć
+      - zielone: dokument OK (100% zgodne, bez uszk. i zdjęć)
+      - pomarańczowe: uszkodzenia lub zdjęcia lub niezgodności
+    */
+    const hasGlobalExtraHere = (globalExtra.extraPos > 0);
+
+    const isEmpty = (totals.scanned === 0 && st.damages === 0 && st.photos === 0 && !hasGlobalExtraHere);
+    const isOk    = (
+      st.totalPos > 0 &&
+      st.ok === st.totalPos &&
+      st.diff === 0 &&
+      st.extraPos === 0 &&
+      st.damages === 0 &&
+      st.photos === 0 &&
+      !hasGlobalExtraHere
+    );
+
+    const isWarn  = (!isEmpty && !isOk);
+
+    const statusClass = isEmpty ? 'docsRowEmpty' : (isOk ? 'docsRowOk' : 'docsRowWarn');
+    const trClass = `${statusClass}${isActive ? ' docsRowActive' : ''}`;
+
+    // klik w wiersz (LP → 📷) ma włączać filtr:
+    const rowClick = canFilterRows ? `onclick="toggleDocFilter('${d.id}')"` : '';
+    const rowTitle = canFilterRows
+      ? (isActive ? 'Kliknij aby wyłączyć filtr' : 'Kliknij aby filtrować po tym dokumencie')
+      : 'Filtr dostępny gdy są min. 2 dokumenty';
+
+    const icon = canFilterRows ? (isActive ? '✅' : '🔎') : '—';
+    const filterCellClass = `docsFilterCell ${isActive ? 'active' : ''} ${canFilterRows ? '' : 'disabled'}`;
+
+    const trashClass = `docsTrashCell ${canDeleteDocs ? '' : 'disabled'}`;
+    const trashOnclick = canDeleteDocs
+      ? `onclick="event.stopPropagation(); requestRemoveDoc('${d.id}')"`
+      : `onclick="event.stopPropagation(); alert('Nie można usunąć ostatniego dokumentu.');"`;
+
+    html += `
+      <tr class="${trClass}" ${rowClick} title="${rowTitle}">
+        <td>${idx + 1}</td>
+
+        <td class="${filterCellClass}" style="text-align:center;">
+          <span class="docsFilterIcon">${icon}</span>
+        </td>
+
+        <td>${String(d.name || '')}</td>
+        <td>${sup}</td>
+        <td>${docNo}</td>
+
+        <td style="text-align:center; font-weight:bold;">${dokVal}</td>
+        <td style="text-align:center;">${st.diff + st.extraPos}</td>
+
+        <td style="text-align:center;">${st.damages}</td>
+        <td style="text-align:center;">${st.comments}</td>
+        <td style="text-align:center;">${st.altCodes}</td>
+        <td style="text-align:center;">${st.photos}</td>
+
+        <td class="${trashClass}" ${trashOnclick} title="Usuń plik">
+          <span class="docsTrashIcon">🗑️</span>
+        </td>
+      </tr>
+    `;
+  });
+
+  html += `
+      </tbody>
+    </table>
+  `;
+
+  infoEl.innerHTML = html;
+}
+
+
+
+
+function computeDocStats(docId) {
+  const related = (products || []).filter(p => Number(p?.docExpected?.[docId] || 0) > 0);
+  const totalPos = related.length;
+
+  let ok = 0, diff = 0;
+  let extraPos = 0, extraQty = 0;
+
+  let damages = 0, comments = 0, altCodes = 0, photos = 0;
+
+  const singleDoc = (Array.isArray(sourceFiles) && sourceFiles.length === 1 && sourceFiles[0]?.id === docId);
+
+  for (const p of (products || [])) {
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    const scn = Number(p?.docScanned?.[docId] || 0);
+    const nd  = Number(p?.docScanned?.noDoc || 0);
+
+    const isExpected = exp > 0;
+
+    // extra dla tego dokumentu:
+    // - scn na docId przy exp==0
+    // - oraz (tylko gdy 1 dokument) noDoc traktujemy jako extra do tego dokumentu
+    const isExtraHere = (!isExpected && scn > 0) || (singleDoc && nd > 0);
+    const extraHereQty = (!isExpected && scn > 0) ? scn : (singleDoc ? nd : 0);
+
+    if (isExpected) {
+      if (exp === scn) ok++;
+      else diff++;
+    } else if (isExtraHere) {
+      extraPos++;
+      extraQty += extraHereQty;
+    }
+
+    // liczniki „warn” obejmują też extra-pozycje
+    if (isExpected || isExtraHere) {
+      if (Number(p.damageQty || 0) > 0) damages++;
+      if (String(p.infoComment || '').trim()) comments++;
+      if (Array.isArray(p.altCodes) && p.altCodes.length > 0) altCodes++;
+      if (Array.isArray(p.damagePhotos) && p.damagePhotos.length > 0) photos++;
+    }
+  }
+
+  return { totalPos, ok, diff, extraPos, extraQty, damages, comments, altCodes, photos };
+}
+
+
+
+function computeDocTotals(docId){
+  let expected = 0;
+  let scanned  = 0;
+
+  const singleDoc = (Array.isArray(sourceFiles) && sourceFiles.length === 1 && sourceFiles[0]?.id === docId);
+
+  for (const p of (products || [])) {
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    const scn = Number(p?.docScanned?.[docId] || 0);
+    const nd  = Number(p?.docScanned?.noDoc || 0);
+
+    if (exp > 0) expected += exp;
+
+    if (scn > 0) scanned += scn;
+    else if (singleDoc && nd > 0) scanned += nd; // ✅ nadwyżki poza dok. w 1-dokumencie
+  }
+
+  return { expected, scanned };
+}
+
+
+function dokumentLabel(n){
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (n === 1) return 'dokument';
+  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'dokumenty';
+  return 'dokumentów';
+}
+function shouldGenerateDiscrepancyProtocol() {
+  // brak danych -> nie generuj
+  if (!Array.isArray(products) || products.length === 0) return false;
+
+  // 1) globalne "poza dokumentami" (noDoc)
+  try {
+    const extra = computeNoDocExtras();
+    if (extra && extra.extraPos > 0) return true;
+  } catch (e) {}
+
+  // 2) różnice globalne + uszkodzenia + zdjęcia
+  for (const p of (products || [])) {
+    const exp = Number(p?.ilosc || 0);
+    const scn = Number(p?.zeskanowane || 0);
+
+    if (exp !== scn) return true;
+
+    if (Number(p?.damageQty || 0) > 0) return true;
+    if (String(p?.damageDesc || '').trim().length > 0) return true;
+
+    const photos = Array.isArray(p?.damagePhotos) ? p.damagePhotos.length : 0;
+    if (photos > 0) return true;
+  }
+
+  // 3) jeśli wiele dokumentów – różnice per dokument
+  if (Array.isArray(sourceFiles) && sourceFiles.length > 1) {
+    for (const d of sourceFiles) {
+      for (const p of (products || [])) {
+        const exp = Number(p?.docExpected?.[d.id] || 0);
+        if (exp <= 0) continue;
+
+        // używasz tej funkcji w kodzie, więc tu też
+        const { scannedByDoc } = allocateScannedToDocs(p);
+        const scn = Number(scannedByDoc?.[d.id] || 0);
+
+        if (exp !== scn) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+
+function getDiscrepancyProtocolStats() {
+  const stats = {
+    overallDiffRows: 0,   // braki/nadwyżki (globalnie) lub damageQty>0
+    perDocDiffRows: 0,    // braki/nadwyżki per dokument
+    damageRows: 0,        // damageQty>0
+    photoCount: 0         // liczba zdjęć uszkodzeń
+  };
+
+  if (!Array.isArray(products) || products.length === 0) return stats;
+
+  // globalne braki/nadwyżki + uszkodzenia + zdjęcia
+  for (const p of products) {
+    const dmgQty = Number(p.damageQty || 0);
+    const hasOverallDiff = (Number(p.zeskanowane || 0) !== Number(p.ilosc || 0));
+
+    if (hasOverallDiff || dmgQty > 0) stats.overallDiffRows++;
+    if (dmgQty > 0) stats.damageRows++;
+
+    const photos = Array.isArray(p.damagePhotos) ? p.damagePhotos.length : 0;
+    stats.photoCount += photos;
+  }
+
+  // różnice per dokument (tylko jeśli jest wiele dokumentów)
+  if (Array.isArray(sourceFiles) && sourceFiles.length > 1) {
+    for (const d of sourceFiles) {
+      for (const p of products) {
+        const exp = Number(p.docExpected?.[d.id] || 0);
+        if (exp <= 0) continue;
+
+        const { scannedByDoc } = allocateScannedToDocs(p);
+        const scn = Number(scannedByDoc?.[d.id] || 0);
+
+        const brak = Math.max(0, exp - scn);
+        const nad  = Math.max(0, scn - exp);
+
+        if (brak > 0 || nad > 0) stats.perDocDiffRows++;
+      }
+    }
+  }
+
+  return stats;
+}
+
+function generateDiscrepancyReport() {
+  if (!shouldGenerateDiscrepancyProtocol()) {
+    alert('Brak niezgodności/uszkodzeń (protokół byłby pusty) — nie wygenerowano pliku.');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) { alert('Brak biblioteki jsPDF'); return; }
+
+  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+
+  renderDiscrepancyProtocol(doc, { startOnNewPage: false });
+
+  // numerowanie dla samego protokołu
+  applyPageNumbering(doc);
+
+  doc.save(buildPdfFileName('PROT'));
+}
+
+
+
+/**
+ * Numeruje strony.
+ * - 1 dokument => klasycznie: "i z total"
+ * - wiele dokumentów => na stronach raportu per dokument:
+ *     "local z localTotal (global z total // X dokumentów.)"
+ *   a na stronach poza zakresem dokumentów (np. później protokół) zostawia "global z total".
+ */
+function applyPageNumbering(pdf, { docRanges = null, docsCount = 0 } = {}) {
+  const totalPages = pdf.getNumberOfPages();
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+
+  const multi = Array.isArray(docRanges) && docRanges.length > 1 && docsCount > 1;
+
+  pdf.setFontSize(multi ? 8 : 9);
+  pdf.setTextColor(0, 0, 0);
+
+  for (let i = 1; i <= totalPages; i++) {
+    pdf.setPage(i);
+
+    let label = `${i} z ${totalPages}`;
+
+    if (multi) {
+      const r = docRanges.find(x => i >= x.startPage && i <= x.endPage);
+      if (r) {
+        const local = i - r.startPage + 1;
+        const localTotal = r.endPage - r.startPage + 1;
+
+        label = `${local} z ${localTotal} (${i} z ${totalPages} // ${docsCount} ${dokumentLabel(docsCount)}.)`;
+      }
+    }
+
+    pdf.text(label, pageW / 2, pageH - 8, { align: 'center' });
+  }
+}
+
+
+function plikLabel(n){
+  // 1 plik, 2-4 pliki (ale nie 12-14), reszta plików
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (n === 1) return 'plik';
+  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return 'pliki';
+  return 'plików';
+}
+
+function toggleDocFilter(docId){
+  if (!docId) return;
+
+  const count = Array.isArray(sourceFiles) ? sourceFiles.length : 0;
+  const exists = (sourceFiles || []).some(d => d.id === docId);
+
+  if (!exists) {
+    activeDocFilterIds.clear();
+    renderDocsInfo();
+    renderTable();
+    focusScan();
+    return;
+  }
+
+  // ✅ MULTI dopiero od 3 dokumentów
+  if (count >= 3) {
+    if (activeDocFilterIds.has(docId)) activeDocFilterIds.delete(docId);
+    else activeDocFilterIds.add(docId);
+  } else {
+    // ✅ 0–2 dokumenty: zachowaj obecne zachowanie (jeden naraz)
+    if (activeDocFilterIds.has(docId)) {
+      activeDocFilterIds.clear();
+    } else {
+      activeDocFilterIds.clear();
+      activeDocFilterIds.add(docId);
+    }
+  }
+
+  renderDocsInfo();
+  renderTable();
+  focusScan();
+}
+
+
+function getViewExpected(p){
+  if (!activeDocFilterIds || activeDocFilterIds.size === 0) return Number(p?.ilosc || 0);
+
+  let sum = 0;
+  activeDocFilterIds.forEach(id => {
+    sum += Number(p?.docExpected?.[id] || 0);
+  });
+  return sum;
+}
+
+function getViewScanned(p){
+  if (!activeDocFilterIds || activeDocFilterIds.size === 0) return Number(p?.zeskanowane || 0);
+
+  let sum = 0;
+  activeDocFilterIds.forEach(id => {
+    sum += Number(p?.docScanned?.[id] || 0);
+  });
+  return sum;
+}
+
+function isProductInActiveDoc(p){
+  if (!activeDocFilterIds || activeDocFilterIds.size === 0) return true;
+
+  for (const id of activeDocFilterIds) {
+    const exp = Number(p?.docExpected?.[id] || 0);
+    const scn = Number(p?.docScanned?.[id] || 0);
+    if (exp > 0 || scn > 0) return true;
+  }
+  return false;
+}
+
+
+
+function updateFilePickerStatus(){
+  const el = document.getElementById('filePickerStatus');
+  if (!el) return;
+
+  const n = Array.isArray(sourceFiles) ? sourceFiles.length : 0;
+
+  if (n <= 0) {
+    el.textContent = 'wgraj plik dostawy';
+    el.classList.remove('hasFiles');
+  } else {
+    el.textContent = `Teraz ${n} ${plikLabel(n)}`;
+    el.classList.add('hasFiles');
+  }
+}
+
+function updateFilterButtons() {
+  const btnD = document.getElementById('btnDiscrep');
+  if (!btnD) return;
+
+  btnD.style.background = (viewMode === 'DISCREP') ? '#0d6efd' : '';
+  btnD.style.color = (viewMode === 'DISCREP') ? '#fff' : '';
+  btnD.style.borderColor = (viewMode === 'DISCREP') ? '#0b5ed7' : '';
+}
+
+
+
+function getReportBaseName() {
+  // jak 1 plik → nazwa pliku, jak wiele → etykieta multi
+  if (!sourceFiles || sourceFiles.length === 0) return 'brak_dokumentow';
+  if (sourceFiles.length === 1) return getBaseFileName(sourceFiles[0].name);
+  return `MULTI_${sourceFiles.length}_DOCS`;
+}
+
+function pickShortPrefixFromFileName() {
+  if (!sourceFiles || sourceFiles.length === 0) return 'brak';
+
+  // bierzemy bazę pierwszego pliku (bez rozszerzenia)
+  const base = String(sourceFiles[0].base || getBaseFileName(sourceFiles[0].name) || '').trim();
+  if (!base) return 'brak';
+
+  // tniemy do pierwszej spacji lub podkreślenia
+  const iSpace = base.indexOf(' ');
+  const iUnd   = base.indexOf('_');
+
+  let cut = base.length;
+  if (iSpace >= 0) cut = Math.min(cut, iSpace);
+  if (iUnd   >= 0) cut = Math.min(cut, iUnd);
+
+  const short = base.slice(0, cut).trim();
+  return short || base;
+}
+
+function format_ddmmyy_hhmm(d) {
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yy = String(d.getFullYear()).slice(-2);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return { ddmmYY: `${dd}${mm}${yy}`, hhmm: `${hh}${mi}` };
+}
+
+function buildPdfFileName(kind /* 'SPR' | 'PROT' */) {
+  const now = new Date();
+  const { ddmmYY, hhmm } = format_ddmmyy_hhmm(now);
+
+  const prefixBase = pickShortPrefixFromFileName();
+  const docsCount = Array.isArray(sourceFiles) ? sourceFiles.length : 0;
+
+  const multiTag = (docsCount > 1) ? `_${docsCount}D` : '';
+
+  // UWAGA: jeśli chcesz bez polskich znaków w nazwie pliku:
+  const safeBase = plToAscii(prefixBase);
+
+  if (kind === 'SPR')  return `SPR_${safeBase}${multiTag}_${ddmmYY}_${hhmm}_Blumena.pdf`;
+  if (kind === 'PROT') return `Prot_${safeBase}${multiTag}_${ddmmYY}_${hhmm}_Blumena.pdf`;
+  if (kind === 'SPRPROT') return `SPR_PROT_${safeBase}${multiTag}_${ddmmYY}_${hhmm}_Blumena.pdf`;
+
+
+  return `PDF__${safeBase}${multiTag}_${ddmmYY}_${hhmm}_Blumena.pdf`;
+}
+
+
+function renderLastScansTable() {
+  const tbody = document.querySelector('#lastScansTable tbody');
+  const showAllBtn = document.getElementById('lastScansShowAllBtn');
+  if (!tbody || !showAllBtn) return;
+
+  // jeżeli panel zwinięty, nie renderuj
+  if (!lastScansExpanded) return;
+
+  const list = Array.isArray(scanLog) ? scanLog.slice() : [];
+  // najnowsze na górze
+  list.sort((a,b) => {
+    const ta = a.time ? new Date(a.time).getTime() : 0;
+    const tb = b.time ? new Date(b.time).getTime() : 0;
+    return tb - ta;
+  });
+
+  const visible = lastScansShowAll ? list : list.slice(0, 3);
+
+  tbody.innerHTML = '';
+
+  visible.forEach(l => {
+    // log może mieć różne pola (unknown itd.)
+    const kod = l.productKod || l.code || l.inputCode || '';
+    const p = products.find(x => x.kod === kod) || null;
+
+    const nazwa = p ? p.nazwa : (l.unknown ? 'NIEZNANY PRODUKT' : '');
+const naDok = resolveDocLabel(l.docId);
+
+
+
+const ch = (typeof l.change === 'number') ? Number(l.change) : 1;
+
+let lastPlus = '';
+if (l.mode === 'set') {
+  lastPlus = `Set ${ch}`;
+} else if (l.mode === 'ff') {
+  lastPlus = `FF ${ch}`;
+} else if (!l.docId || l.docId === 'noDoc') {
+  lastPlus = `Bez dok. ${ch}`;
+} else {
+  lastPlus = `+${ch}`;
+}
+
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="border:1px solid #ccc; padding:6px; white-space:nowrap;">${formatScanTime(l.time ? new Date(l.time) : null)}</td>
+      <td style="border:1px solid #ccc; padding:6px; white-space:nowrap;">${kod}</td>
+      <td style="border:1px solid #ccc; padding:6px;">${nazwa || ''}</td>
+      <td style="border:1px solid #ccc; padding:6px; text-align:center;">${naDok}</td>
+      <td style="border:1px solid #ccc; padding:6px; text-align:center;">${lastPlus}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // jeśli pokazujemy TOP3, guzik widoczny; jeśli „wszystkie”, zmień napis
+  showAllBtn.style.display = (list.length > 3) ? 'block' : 'none';
+  showAllBtn.textContent = lastScansShowAll ? 'Pokaż tylko 3' : 'Pokaż wszystkie';
+
+  // klik „Pokaż tylko 3”
+  showAllBtn.onclick = () => {
+    lastScansShowAll = !lastScansShowAll;
+    renderLastScansTable();
+    renderDocsInfo();
+  };
+}
+
+function toggleContinuousScan() {
+  isContinuousScan = !isContinuousScan;
+
+  const btn = document.getElementById('continuousScanBtn');
+
+  if (isContinuousScan) {
+    btn.style.background = '#dc3545'; // czerwony
+    btn.style.borderColor = '#bd2130';
+    btn.innerHTML = '+1  ON';
+  } else {
+    btn.style.background = '#28a745'; // zielony
+    btn.style.borderColor = '#1e7e34';
+    btn.innerHTML = '📱 ON';
+  }
+  focusScan();
+}
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  // iOS/Chrome mobile: audio często startuje dopiero po "user gesture"
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+}
+
+function playTone(freq, duration, type = "sine", gainValue = 0.08) {
+  ensureAudio();
+  if (!audioCtx) return;
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+  // łagodny start/stop żeby nie "strzelało"
+  const t0 = audioCtx.currentTime;
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(gainValue, t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.02);
+}
+
+// znaleziono: 2 tony: 1000 Hz / 0.08s + 1500 Hz / 0.06s, square
+function soundFound() {
+  playTone(1000, 0.08, "square", 0.09);
+  setTimeout(() => playTone(1500, 0.06, "square", 0.09), 90);
+}
+
+// nie znaleziono: playTone(200, 0.28, "sawtooth") + wibracja
+function soundNotFound() {
+  playTone(200, 0.28, "sawtooth", 0.12);
+
+  if (navigator.vibrate) {
+    navigator.vibrate([110, 40, 110, 40, 220, 40, 220]);
+  }
+}
+
+// odblokowanie audio po pierwszej interakcji (ważne na telefonach)
+(function bindAudioUnlock() {
+  const unlock = () => {
+    ensureAudio();
+    window.removeEventListener("pointerdown", unlock);
+    window.removeEventListener("keydown", unlock);
+  };
+  window.addEventListener("pointerdown", unlock, { once: true });
+  window.addEventListener("keydown", unlock, { once: true });
+})();
+function saveState() {
+  try {
+    localStorage.setItem('bm_delivery', JSON.stringify({
+      sourceFiles,
+      products,
+      scanLog,
+      scanStartTime,
+      lastScanTime
+    }));
+  } catch (e) {
+    console.error('saveState error:', e);
+    alert('Brak miejsca w pamięci telefonu (localStorage) – usuń część zdjęć uszkodzeń lub zacznij nowy dokument.');
+  }
+}
+
+
+
+function restoreState() {
+  const raw = localStorage.getItem('bm_delivery');
+  if (!raw) {
+    renderDocsInfo();
+    return;
+  }
+
+  try {
+    const data = JSON.parse(raw);
+
+    sourceFiles = Array.isArray(data.sourceFiles) ? data.sourceFiles : [];
+    products    = Array.isArray(data.products) ? data.products : [];
+
+    // ✅ NORMALIZACJA – żeby zawsze były tablice/obiekty
+    products.forEach(p => {
+      if (!Array.isArray(p.altCodes)) p.altCodes = [];
+      if (!p.docExpected) p.docExpected = {};
+      if (!p.docLines) p.docLines = {};
+      if (!p.docScanned) p.docScanned = {};
+      if (!Array.isArray(p.damagePhotos)) p.damagePhotos = [];
+    });
+
+    scanStartTime = data.scanStartTime ? new Date(data.scanStartTime) : null;
+    lastScanTime  = data.lastScanTime  ? new Date(data.lastScanTime)  : null;
+
+scanLog = Array.isArray(data.scanLog)
+  ? data.scanLog.map(l => {
+      const docId = (l && l.docId !== undefined) ? l.docId : null;
+      return {
+        ...l,
+        time: l.time ? new Date(l.time) : null,
+        docId,
+        docLabel: l.docLabel || resolveDocLabel(docId)
+      };
+    })
+  : [];
+
+
+    renderDocsInfo();
+    updateFilePickerStatus();
+    renderTable();
+  } catch (e) {
+    console.error('restoreState error:', e);
+    renderDocsInfo();
+  }
+}
+
+
+
+
+function toggleLastScans() {
+  lastScansExpanded = !lastScansExpanded;
+
+  const wrap = document.getElementById('lastScansWrap');
+  const btn  = document.getElementById('lastScansToggleBtn');
+
+  if (!wrap || !btn) return;
+
+  wrap.style.display = lastScansExpanded ? 'block' : 'none';
+  btn.innerHTML = (lastScansExpanded ? '▼' : '▶') + ' OSTATNIE SKANY';
+
+  // po zwinięciu wracamy do TOP3
+  if (!lastScansExpanded) lastScansShowAll = false;
+
+  renderLastScansTable();
+}
 
 const fileInput = document.getElementById('fileInput');
 const barcodeInput = document.getElementById('barcodeInput');
 const tableBody = document.querySelector('#dataTable tbody');
+// UI: przyciski + szukaj
+(function bindFiltersUI(){
+  const btnD = document.getElementById('btnDiscrep');
+  const inp  = document.getElementById('nameFilter');
+
+  if (btnD) {
+    btnD.addEventListener('click', () => {
+      // przełączanie: DISCREP <-> ALL
+      viewMode = (viewMode === 'DISCREP') ? 'ALL' : 'DISCREP';
+      sortMode = (viewMode === 'DISCREP') ? 'DISCREP_ORDER' : 'LP_ASC';
+      updateFilterButtons();
+      renderTable();
+      focusScan();
+    });
+  }
+
+
+  updateFilterButtons();
+})();
+
+
 const modalInput = document.getElementById('modalInput');
 
 fileInput.addEventListener('change', handleFile);
 barcodeInput.addEventListener('input', handleScan);
 document.getElementById('searchBtn').addEventListener('click', manualSearch);
+//document.getElementById('kbdBtn').addEventListener('click', openManualCodeModal);
+//document.getElementById('manualCodeSearchBtn').addEventListener('click', manualCodeSearch);
 document.getElementById('closeDocBtn').addEventListener('click', closeDocument);
+function getFilePrefixFromBase(baseName) {
+  const b = String(baseName || '').trim();
+  if (!b) return '';
 
-function focusScan() {
-  setTimeout(() => {
-    try { barcodeInput.focus(); } catch(e) {}
-  }, 0);
+  const iSpace = b.indexOf(' ');
+  const iUnd = b.indexOf('_');
+
+  let cut = b.length;
+  if (iSpace >= 0) cut = Math.min(cut, iSpace);
+  if (iUnd >= 0) cut = Math.min(cut, iUnd);
+
+  const prefix = b.slice(0, cut).trim();
+  return plToAscii(prefix).toLowerCase();
 }
 
-function handleFile(e) {
-  const f = e.target.files && e.target.files[0];
-  if (!f) return;
+function hasStartedChecking() {
+  // 1) skany / start czasu
+  if (scanStartTime || (Array.isArray(scanLog) && scanLog.length > 0)) return true;
 
-  const reader = new FileReader();
-  reader.onload = ev => {
-    const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const json = XLSX.utils.sheet_to_json(sheet);
-    products = json.map(r => ({
-      added: false,
-      kod: String(r['Kod_kreskowy'] || r['EAN13'] || '').trim(),
-      nazwa: String(r['Nazwa'] || '').trim(),
-      ilosc: Number(r['Ilosc_w_dostawie'] || 0),
-      zeskanowane: 0,
-      altCodes: []
-    }));
-    renderTable();
-    focusScan();
+  // 2) cokolwiek “w pracy” w produktach (uszkodzenia/zdjęcia/info/alt/zeskanowane)
+  if (Array.isArray(products) && products.length > 0) {
+    for (const p of products) {
+      if (!p) continue;
+
+      if (Number(p.zeskanowane || 0) > 0) return true;
+      if (Number(p.damageQty || 0) > 0) return true;
+
+      if (String(p.damageDesc || '').trim().length > 0) return true;
+      if (String(p.infoComment || '').trim().length > 0) return true;
+
+      if (Array.isArray(p.damagePhotos) && p.damagePhotos.length > 0) return true;
+      if (Array.isArray(p.altCodes) && p.altCodes.length > 0) return true;
+
+      // jeśli ktoś użył edycji per dokument
+      if (p.docScanned && Object.values(p.docScanned).some(v => Number(v || 0) > 0)) return true;
+    }
+  }
+
+  return false;
+}
+
+function confirmAddFilesToStartedDelivery() {
+  return confirm(
+`Uwaga rozpoczęto już sprawdzanie,
+jeżeli chcesz dodać plik dostawy do aktualnej potwierdź, a jeżeli chcesz rozpocząć sprawdzanie nowej dostawy, upewnij się że zostały wygenerowane i wysłane protokoły i raport sprawdzania a później kliknij "Nowa dost."`
+  );
+}
+
+function confirmPrefixMismatch(expectedPrefix, filePrefix, fileName) {
+  return confirm(
+`Uwaga: nazwa pliku wygląda na inną dostawę / literówkę.
+
+Wszystkie inne mają początek: "${expectedPrefix}"
+Ten plik ma początek: "${filePrefix}"
+
+Plik: ${fileName}
+
+Czy na pewno dodać ten plik?`
+  );
+}
+
+function confirmBadFormat(fileName) {
+  return confirm(
+`Uwaga: nazwa pliku nie pasuje do formatu:
+"DOSTAWCA spacja/_ NUMERDOKUMENTU"
+
+Plik: ${fileName}
+
+Czy mimo to chcesz go dodać?`
+  );
+}
+
+
+async function handleFile(e) {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+
+  const hadDocsBefore = sourceFiles.length > 0;
+
+  // ✅ 1) Jeśli już rozpoczęto sprawdzanie i ktoś dogrywa pliki — ostrzeż
+  // (odpalamy to tylko gdy dokłada nowe pliki do istniejącej sesji albo są już jakieś dane)
+  const started = hasStartedChecking();
+  if (started) {
+    const ok = confirmAddFilesToStartedDelivery();
+    if (!ok) {
+      try { e.target.value = ''; } catch(_) {}
+      focusScan();
+      return;
+    }
+  }
+
+  // ✅ 2) Ustal “prefix oczekiwany”:
+  // - jeśli już są wgrane pliki → bierzemy prefix z PIERWSZEGO w sourceFiles
+  // - jeśli to pierwsze wgrywanie → bierzemy prefix z PIERWSZEGO wybranego pliku
+  let expectedPrefix = '';
+  if (Array.isArray(sourceFiles) && sourceFiles.length > 0) {
+    expectedPrefix = getFilePrefixFromBase(sourceFiles[0].base || getBaseFileName(sourceFiles[0].name));
+  } else {
+    expectedPrefix = getFilePrefixFromBase(getBaseFileName(files[0].name));
+  }
+
+  let skipped = 0;
+
+  for (const f of files) {
+    const sig = fileSignature(f);
+
+    // ✅ BLOKADA DUPLIKATU
+    const already = (sourceFiles || []).some(d => d.sig === sig);
+    if (already) { skipped++; continue; }
+
+    const name = f.name;
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    const base = getBaseFileName(name);
+
+    // ✅ 3) Walidacja formatu: musi mieć spację lub "_"
+    const hasSeparator = (base.includes(' ') || base.includes('_'));
+    if (!hasSeparator) {
+      const ok = confirmBadFormat(name);
+      if (!ok) continue;
+    }
+
+    // ✅ 4) Prefix porównanie z oczekiwanym
+    const filePrefix = getFilePrefixFromBase(base);
+
+    // jeśli nie umiemy wyciągnąć prefixu (pusty) → nie blokuj, ale zapytaj
+    if (!filePrefix) {
+      const ok = confirmBadFormat(name);
+      if (!ok) continue;
+    } else if (expectedPrefix && filePrefix !== expectedPrefix) {
+      const ok = confirmPrefixMismatch(expectedPrefix, filePrefix, name);
+      if (!ok) continue;
+    }
+
+    // --- OK, dopiero teraz faktycznie dodajemy plik ---
+    const { supplier, docNo } = parseSupplierDoc(base);
+    const docId = makeDocId(name);
+
+    sourceFiles.push({ id: docId, name, base, supplier, docNo, ext, sig });
+
+    const out = await readDocumentFile(f, ext);
+const items = out?.items || [];
+const meta  = out?.meta  || {};
+
+mergeDocumentItemsIntoProducts(docId, items);
+
+// ✅ jeżeli XML podał dostawcę/nr dokumentu – nadpisz (wpisane z nazwy pliku zostaje jako fallback)
+if (meta.supplier) sourceFiles[sourceFiles.length - 1].supplier = meta.supplier;
+if (meta.docNo)    sourceFiles[sourceFiles.length - 1].docNo    = meta.docNo;
+
+  }
+
+  // stara logika: jeśli wcześniej nie było dokumentów, czyścimy log startu
+  // UWAGA: jeśli dopuścisz dogrywanie podczas pracy, to tego NIE czyścimy
+  if (!hadDocsBefore && !started) {
+    scanLog = [];
+    scanStartTime = null;
+    lastScanTime = null;
+  }
+
+  if (skipped > 0) {
+    alert(`Pominięto duplikaty plików: ${skipped}`);
+  }
+
+  renderDocsInfo();
+  updateFilePickerStatus();
+  renderTable();
+  saveState();
+  focusScan();
+
+  try { e.target.value = ''; } catch(_) {}
+}
+
+
+
+function fileSignature(f) {
+  // stabilny podpis pliku (nazwa + rozmiar + data modyfikacji)
+  const name = String(f?.name || '').trim();
+  const size = Number(f?.size || 0);
+  const lm   = Number(f?.lastModified || 0);
+  return `${name}__${size}__${lm}`;
+}
+function pickFirstText(xml, tagNames) {
+  for (const t of tagNames) {
+    const el = xml.getElementsByTagName(t)[0];
+    if (el && String(el.textContent || '').trim()) return String(el.textContent || '').trim();
+  }
+  return '';
+}
+
+function extractDocMetaFromXml(xml) {
+  // Uwaga: nie znamy 100% Twojego XML, więc robimy "inteligentny" fallback na typowe pola.
+  const supplier = pickFirstText(xml, [
+    'DOSTAWCA', 'DOSTAWCA_NAZWA', 'NAZWA_DOSTAWCY', 'KONTRAHENT', 'KONTRAHENT_NAZWA', 'NAZWA_KONTRAHENTA',
+    'SUPPLIER', 'SUPPLIER_NAME'
+  ]);
+
+  const docNo = pickFirstText(xml, [
+    'NR_DOKUMENTU', 'NUMER_DOKUMENTU', 'DOKUMENT', 'NR', 'NUMER', 'DOCUMENT_NO', 'DOC_NO'
+  ]);
+
+  return { supplier, docNo };
+}
+
+function readDocumentFile(file, ext) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    // ujednolicony format itemów:
+    // [{kod,nazwa,ilosc}]
+const finish = (items, meta) => resolve({
+  items: Array.isArray(items) ? items : [],
+  meta: meta || {}
+});
+
+
+    if (ext === 'xml') {
+      reader.onload = (ev) => {
+        try {
+          const xmlText = String(ev.target.result || '');
+          const parser = new DOMParser();
+          const xml = parser.parseFromString(xmlText, "application/xml");
+          if (xml.getElementsByTagName("parsererror").length) {
+            alert(`Błąd XML: ${file.name}`);
+            return finish([]);
+          }
+          const meta = extractDocMetaFromXml(xml);
+
+          const all = Array.from(xml.getElementsByTagName("*"));
+          const nodes = all.filter(n =>
+            n.children &&
+            Array.from(n.children).some(c => c.tagName === "NAZWA") &&
+            Array.from(n.children).some(c => c.tagName === "KOD_KRESKOWY") &&
+            Array.from(n.children).some(c => c.tagName === "ILOSC")
+          );
+
+          const items = nodes.map(node => {
+            const get = (tag) => {
+              const el = node.getElementsByTagName(tag)[0];
+              return el ? String(el.textContent || '').trim() : '';
+            };
+            return {
+              kod: get("KOD_KRESKOWY"),
+              nazwa: get("NAZWA"),
+              ilosc: Number(get("ILOSC") || 0)
+            };
+          }).filter(x => x.kod);
+
+          finish(items, meta);
+        } catch (err) {
+  console.error(err);
+  alert(`Błąd wczytywania XML: ${file.name}`);
+  finish([], {});
+}
+
+      };
+      reader.readAsText(file, "utf-8");
+      return;
+    }
+
+    // excel
+    reader.onload = (ev) => {
+      try {
+        const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+        const pick = (row, keys) => {
+          for (const k of keys) {
+            if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') return row[k];
+            const foundKey = Object.keys(row).find(x => x.toLowerCase() === String(k).toLowerCase());
+            if (foundKey && row[foundKey] !== undefined && row[foundKey] !== null) return row[foundKey];
+          }
+          return '';
+        };
+
+        const items = json.map(r => ({
+          kod: String(pick(r, ['Kod_kreskowy','EAN13','KOD_KRESKOWY']) || '').trim(),
+          nazwa: String(pick(r, ['Nazwa','NAZWA']) || '').trim(),
+          ilosc: Number(pick(r, ['Ilosc_w_dostawie','ILOSC','Ilość_w_dostawie']) || 0)
+        })).filter(x => x.kod);
+
+        finish(items, {});
+      } catch (err) {
+        console.error(err);
+        alert(`Błąd wczytywania Excela: ${file.name}`);
+        finish([]);
+      }
+    };
+
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function mergeDocumentItemsIntoProducts(docId, items) {
+  // Mapujemy po kodzie, ale bierzemy istniejący obiekt jako bazę (żeby nie zgubić damage/info/photos itp.)
+  const map = new Map();
+  for (const p of products) {
+    map.set(p.kod, p);
+    // upewnij się, że multi-pola istnieją
+    if (!p.docExpected) p.docExpected = {};
+    if (!p.docLines)    p.docLines = {};
+    if (!Array.isArray(p.altCodes)) p.altCodes = [];
+    if (!p.docScanned) p.docScanned = {}; // ✅ NOWE
+
+  }
+
+  for (const it of items) {
+    const kod = String(it.kod || '').trim();
+    if (!kod) continue;
+
+    const qty = Number(it.ilosc || 0);
+
+    let p = map.get(kod);
+    if (!p) {
+      p = {
+  added: false,
+  kod,
+  nazwa: String(it.nazwa || '').trim(),
+  ilosc: 0,
+  zeskanowane: 0,
+  altCodes: [],
+  infoComment: '',
+  damageQty: 0,
+  damageDesc: '',
+  damagePhotos: [],
+  docExpected: {},
+  docLines: {}
+};
+
+      map.set(kod, p);
+    }
+
+    // jeśli nazwa była pusta – uzupełnij
+    if (!p.nazwa && it.nazwa) p.nazwa = String(it.nazwa).trim();
+
+    // sumuj w obrębie jednego doc (duplikaty linii w pliku)
+    p.docExpected[docId] = Number(p.docExpected[docId] || 0) + qty;
+    p.docLines[docId]    = Number(p.docLines[docId] || 0) + 1;
+  }
+
+  // przelicz sumy oczekiwane
+for (const p of map.values()) {
+  const expSum = Object.values(p.docExpected || {}).reduce((a, b) => a + Number(b || 0), 0);
+  const scnSum = Object.values(p.docScanned || {}).reduce((a, b) => a + Number(b || 0), 0);
+
+  p.ilosc = expSum;
+  p.zeskanowane = scnSum;
+}
+
+
+  products = Array.from(map.values());
+}
+
+
+function docSummaryForProduct(p) {
+  const parts = [];
+  for (const doc of sourceFiles) {
+    const q = Number(p.docExpected?.[doc.id] || 0);
+    if (q > 0) {
+      const label = doc.docNo ? doc.docNo : doc.base;
+      parts.push(`${label}=${q}`);
+    }
+  }
+  return parts.join('; ');
+}
+
+
+function getBaseFileName(name) {
+  const s = String(name || '').trim();
+  if (!s) return 'dokument';
+  return s.replace(/\.[^/.]+$/, ''); // ucina ostatnie rozszerzenie .xlsx / .xml itd.
+}
+
+function parseSupplierDoc(baseName) {
+  // format: dostawca spacja lub _ numerdokumentu
+  // np: "Blumena_12345" albo "Blumena FV123/01"
+  const b = String(baseName || '').trim();
+  if (!b) return { supplier: '', docNo: '' };
+
+  const iSpace = b.indexOf(' ');
+  const iUnd   = b.indexOf('_');
+
+  let cut = b.length;
+  if (iSpace >= 0) cut = Math.min(cut, iSpace);
+  if (iUnd   >= 0) cut = Math.min(cut, iUnd);
+
+  // brak separatora -> wszystko jako docNo
+  if (cut === b.length) return { supplier: '', docNo: b };
+
+  const supplier = b.slice(0, cut).trim();
+  const docNo = b.slice(cut + 1).trim(); // reszta po separatorze
+
+  return { supplier, docNo };
+}
+
+function getProductDocs(p) {
+  const list = [];
+  for (const doc of (sourceFiles || [])) {
+    const exp = Number(p.docExpected?.[doc.id] || 0);
+    if (exp > 0) {
+      const scn = Number(p.docScanned?.[doc.id] || 0);
+      list.push({ doc, exp, scn, missing: Math.max(0, exp - scn) });
+    }
+  }
+  return list;
+}
+
+function recalcProductTotals(p) {
+  const expSum = Object.values(p.docExpected || {}).reduce((a,b)=>a+Number(b||0),0);
+  const scnSum = Object.values(p.docScanned || {}).reduce((a,b)=>a+Number(b||0),0);
+  p.ilosc = expSum;
+  p.zeskanowane = scnSum;
+}
+
+function formatExpectedBreakdown(p) {
+  const docs = getProductDocs(p);
+  const sum = docs.reduce((a,x)=>a+x.exp,0);
+  const parts = docs.map(x => String(x.exp));
+  return {
+    docCount: docs.length,
+    sum,
+    text: parts.join(' + ')  // np "5 + 5 + 5"
   };
-  reader.readAsArrayBuffer(f);
 }
 
+
+function pickDocForScan(p) {
+  const docs = getProductDocs(p);
+
+  // 1) najpierw dokumenty gdzie jeszcze brakuje
+  const need = docs.find(x => x.missing > 0);
+  if (need) return need.doc.id;
+
+  // 2) jeśli wszędzie komplet, ale produkt ma dokumenty - wrzuć do pierwszego z listy
+  if (docs.length > 0) return docs[0].doc.id;
+
+  // 3) produkt z "nieznany" (brak dokumentów)
+  return null;
+}
+
+function addScanToDoc(p, docId, qty) {
+  if (!p.docScanned) p.docScanned = {};
+  if (docId) {
+    p.docScanned[docId] = Number(p.docScanned[docId] || 0) + Number(qty || 0);
+  } else {
+    // brak dokumentu -> trzymamy w "noDoc"
+    p.docScanned.noDoc = Number(p.docScanned.noDoc || 0) + Number(qty || 0);
+  }
+  recalcProductTotals(p);
+}
+
+
+function makeDocId(fileName) {
+  // proste id (wystarczy unikalne w tej sesji)
+  return 'doc_' + Date.now() + '_' + Math.random().toString(16).slice(2);
+}
+
+// ===== MAILTO (adres + temat + treść) =====
+const SUPPORT_EMAIL = 'pdv07941@mousquetaires.com'; // <-- wpisz docelowy adres
+
+function openSupportMail() {
+  const base = getReportBaseName();
+
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2,'0');
+  const mm = String(now.getMonth()+1).padStart(2,'0');
+  const yyyy = String(now.getFullYear());
+  const hh = String(now.getHours()).padStart(2,'0');
+  const mi = String(now.getMinutes()).padStart(2,'0');
+
+  const subject = `BM dostawa – ${base || 'brak_pliku'} – ${dd}${mm}${yyyy} ${hh}${mi}`;
+
+  const filesLabel =
+    (sourceFiles && sourceFiles.length)
+      ? sourceFiles.map(d => d.name).join(', ')
+      : '(brak)';
+
+  const bodyLines = [
+    'Dzień dobry,',
+    '',
+    'Proszę o weryfikację dostawy / niezgodności.',
+    '',
+    `Pliki źródłowe: ${filesLabel}`,
+    `Czas start: ${scanStartTime ? new Date(scanStartTime).toLocaleString() : '(brak)'}`,
+    `Czas koniec: ${lastScanTime ? new Date(lastScanTime).toLocaleString() : '(brak)'}`,
+    '',
+    'Opis problemu:',
+    '- ...',
+    '',
+    'Pozdrawiam'
+  ];
+
+  const mailto =
+    `mailto:${encodeURIComponent(SUPPORT_EMAIL)}` +
+    `?subject=${encodeURIComponent(subject)}` +
+    `&body=${encodeURIComponent(bodyLines.join('\n'))}`;
+
+  window.location.href = mailto;
+}
+
+function openProtocolMail() {
+  // Na teraz to samo co Raport (docelowo zmienimy adres/tytuł/treść)
+  openSupportMail();
+}
 function renderTable() {
+  const rows = (products || []).map((p, idx) => ({ p, idx }));
+
+  // 0) filtr po dokumencie
+  let filtered = rows.filter(({ p }) => isProductInActiveDoc(p));
+
+  // 1) filtr po nazwie
+  filtered = filtered.filter(({ p }) => {
+    if (!searchTerm) return true;
+    const name = String(p?.nazwa || '').toLowerCase();
+    return name.includes(searchTerm);
+  });
+
+  // 2) tryb "Niezgodności" (liczone wg aktywnego widoku: suma albo doc)
+  if (viewMode === 'DISCREP') {
+    filtered = filtered.filter(({ p }) => {
+      const exp = getViewExpected(p);
+      const scn = getViewScanned(p);
+      const brak = Math.max(0, exp - scn);
+      const nad  = Math.max(0, scn - exp);
+      const dmg  = Number(p.damageQty || 0) > 0;
+      return (brak > 0) || (nad > 0) || dmg;
+    });
+
+    filtered.sort((a, b) => {
+      const ra = rankDiff(a.p);
+      const rb = rankDiff(b.p);
+      if (ra !== rb) return ra - rb;
+      return a.idx - b.idx;
+    });
+  } else {
+    filtered.sort((a, b) => a.idx - b.idx);
+  }
+
+  function rankDiff(p) {
+    const exp = getViewExpected(p);
+    const scn = getViewScanned(p);
+    const brak = Math.max(0, exp - scn);
+    const nad  = Math.max(0, scn - exp);
+    const dmg  = Number(p.damageQty || 0) > 0;
+
+    if (brak > 0) return 0;
+    if (nad > 0) return 1;
+    if (dmg) return 2;
+    return 9;
+  }
+
   tableBody.innerHTML = '';
-  products.forEach((p, i) => {
-    const brak = Math.max(0, p.ilosc - p.zeskanowane);
-    const nad = Math.max(0, p.zeskanowane - p.ilosc);
+
+  filtered.forEach(({ p, idx }) => {
+    const exp = getViewExpected(p);
+    const scn = getViewScanned(p);
+
+    const brak = Math.max(0, exp - scn);
+    const nad  = Math.max(0, scn - exp);
+
     let cls = 'nie', status = 'NIE ZESKANOWANO';
-    if (p.zeskanowane === p.ilosc && p.ilosc > 0) { cls = 'ok'; status = 'OK'; }
-    else if (p.zeskanowane < p.ilosc && p.zeskanowane > 0) { cls = 'brak'; status = 'BRAK'; }
-    else if (p.zeskanowane > p.ilosc) { cls = 'nadwyzka'; status = 'NADWYZKA'; }
+    if (scn === exp && exp > 0) {
+      cls = 'ok'; status = 'OK';
+    } else if (scn < exp && scn > 0) {
+      cls = 'brak'; status = 'BRAK';
+    } else if (scn > exp) {
+      cls = 'nadwyzka'; status = 'NADWYZKA';
+    }
+
+    const dmgQty = Number(p.damageQty || 0);
+    const dmgCell = dmgQty > 0 ? String(dmgQty) : '';
+
+    const photoCount = Array.isArray(p.damagePhotos) ? p.damagePhotos.length : 0;
+    const photoTd = (photoCount > 0)
+      ? `<td class="photoCell photoHas"
+             onclick="openDamageFromRow(event, ${idx})"
+             title="Pokaż uszkodzenia i zdjęcia">${photoCount}</td>`
+      : `<td class="photoCell"></td>`;
+
+    const delCell = p.added
+      ? `<td><button onclick="deleteRow(event,${idx})">🗑</button></td>`
+      : '<td></td>';
 
     const tr = document.createElement('tr');
     tr.className = cls;
-    tr.onclick = () => openModal(i, products[i].kod);
+    tr.onclick = () => openModal(idx, products[idx].kod);
 
-    const delCell = p.added
-      ? `<td><button onclick="deleteRow(event,${i})">🗑</button></td>`
-      : '<td></td>';
+    tr.innerHTML = `
+      <td>${idx + 1}</td>
+      <td>${p.kod || ''}</td>
+      <td>${p.nazwa || ''}</td>
+      <td>${exp}</td>
+      <td>${scn}</td>
+      <td>${brak}</td>
+      <td>${nad}</td>
+      <td>${dmgCell}</td>
+      ${photoTd}
+      <td>${status}</td>
+      ${delCell}
+    `;
 
-    tr.innerHTML = `<td>${p.kod}</td><td>${p.nazwa}</td><td>${p.ilosc}</td><td>${p.zeskanowane}</td><td>${brak}</td><td>${nad}</td><td>${status}</td>${delCell}`;
     tableBody.appendChild(tr);
   });
 }
+
 
 function handleScan() {
   const val = barcodeInput.value.replace(/\D/g, '');
@@ -221,13 +3102,128 @@ function manualSearch() {
   findAndOpen(v);
 }
 
-function findAndOpen(code) {
-  const idx = products.findIndex(p => p.kod === code || (Array.isArray(p.altCodes) && p.altCodes.includes(code)));
-  if (idx >= 0) openModal(idx, code);
-  else openUnknownModal(code);
+// ===== RĘCZNE WPISYWANIE KODU (systemowa klawiatura) =====
+function openManualCodeModal() {
+  const m = document.getElementById('manualCodeModal');
+  const inp = document.getElementById('manualCodeInput');
+  if (!m || !inp) return;
+  inp.value = '';
+  m.style.display = 'block';
+  setTimeout(() => { try { inp.focus(); } catch(e) {} }, 50);
 }
 
+function closeManualCodeModal() {
+  const m = document.getElementById('manualCodeModal');
+  if (m) m.style.display = 'none';
+  focusScan();
+}
+
+function manualCodeSearch() {
+  const inp = document.getElementById('manualCodeInput');
+  if (!inp) return;
+  const raw = String(inp.value || '').trim();
+  if (!raw) { alert('Wpisz kod'); return; }
+  closeManualCodeModal();
+  findAndOpen(raw);
+}
+
+// Enter w polu ręcznym = Szukaj
+(function bindManualEnter(){
+  const inp = document.getElementById('manualCodeInput');
+  if (!inp) return;
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      manualCodeSearch();
+    }
+  });
+})();
+
+function findAndOpen(code) {
+  if (scanBusy) return;
+  lockScan(350);
+  const idx = products.findIndex(
+    p => p.kod === code || (Array.isArray(p.altCodes) && p.altCodes.includes(code))
+  );
+
+  if (idx >= 0) {
+    if (isContinuousScan) {
+      addOneByScan(idx, code); // +1 bez popupu
+      return;
+    }
+    openModal(idx, code);
+  } else {
+    openUnknownModal(code);
+  }
+}
+function addOneByScan(idx, inputCode) {
+  const p = products[idx];
+
+const before = p.zeskanowane;
+
+const docId = pickDocForScan(p);
+addScanToDoc(p, docId, 1);
+
+registerScan(p.kod, inputCode, before, p.zeskanowane, false, 1, docId);
+
+
+  // odśwież i zapisz
+  renderTable();
+  saveState();
+
+  // dźwięk znaleziono (jeśli masz już soundFound)
+  if (typeof soundFound === "function") soundFound();
+
+  focusScan();
+}
+
+
+function updateDamageBtnLabel() {
+  const damageBtn = document.getElementById('damageBtn');
+  if (!damageBtn || activeIndex === null || !products[activeIndex]) return;
+
+  const p = products[activeIndex];
+  const dq = Number(p.damageQty || 0);
+  const pc = Array.isArray(p.damagePhotos) ? p.damagePhotos.length : 0;
+
+  const cam = pc > 0 ? `  📷x${pc}` : '';
+  damageBtn.textContent = (dq > 0 ? '💥 Uszk. ✓' : '💥+ Uszk.') + cam;
+}
+function updateAltCodeBtnLabel() {
+  const btn = document.getElementById('altCodeBtn');
+  if (!btn || activeIndex === null || !products[activeIndex]) return;
+
+  const p = products[activeIndex];
+  const n = Array.isArray(p.altCodes) ? p.altCodes.length : 0;
+
+  btn.textContent = n > 0 ? `🏷️ + Kod ×${n}` : '🏷️ + Kod';
+}
+
+function renderAltCodesInSection() {
+  const wrap = document.getElementById('altCodesList');
+  if (!wrap || activeIndex === null || !products[activeIndex]) return;
+
+  const p = products[activeIndex];
+  const list = Array.isArray(p.altCodes) ? p.altCodes : [];
+
+  if (list.length === 0) {
+    wrap.innerHTML = '';
+    return;
+  }
+
+  wrap.innerHTML = list.map(code => `
+    <span class="altChip">
+      ${code}
+      <button type="button"
+              onclick="event.stopPropagation(); removeAltCode('${code}')"
+              title="Usuń kod">🗑️</button>
+    </span>
+  `).join('');
+}
+
+
 function openModal(i, inputCode) {
+  soundFound(); 
   activeIndex = i;
   editMode = false;
   const p = products[i];
@@ -236,55 +3232,294 @@ function openModal(i, inputCode) {
   const modalBox = document.querySelector('#modal .modalBox');
   modalBox.style.background = '#fff';
 
-  document.getElementById('modalTitle').innerText = `${p.nazwa} (${p.kod})`;
+  const b2 = formatExpectedBreakdown(p);
+  document.getElementById('modalTitle').innerHTML =
+    `${p.nazwa} <span class="modalKod">(${p.kod})</span>` +
+    (b2.docCount > 1 ? ` <span class="modalDocs">– ${b2.docCount} dokumenty</span>` : '');
+
   currentProductKod = p.kod;
   currentInputCode = inputCode || p.kod;
+
+  const infoBtn = document.getElementById('infoBtn');
+  if (infoBtn) {
+    const has = String(p.infoComment || '').trim().length > 0;
+    infoBtn.textContent = has ? '💬 Info ✓' : '💬 + Info';
+  }
+
+  updateDamageBtnLabel();
+
+  // ✅ FIX: zawsze odświeżaj przycisk ALT kodów i listę chipsów
+  updateAltCodeBtnLabel();
+  renderAltCodesInSection();
 
   // reset sekcji innego kodu
   document.getElementById('altCodeSection').style.display = 'none';
   document.getElementById('altCodeInput').value = '';
-  document.getElementById('modalQty').innerText = p.ilosc;
-  const altTxt = (Array.isArray(p.altCodes) && p.altCodes.length) ? ` | Inne kody: ${p.altCodes.join(', ')}` : '';
-  document.getElementById('modalInfo').innerHTML = `Znaleziono: ${p.zeskanowane} szt. <span id="editIcon" style="cursor:pointer;">✏️</span> | Brakuje: ${brak}${altTxt}`;
 
-  const btn = document.getElementById('fillMissingBtn');
-  btn.style.display = brak > 0 ? 'block' : 'none';
-  btn.innerText = brak + ' szt.';
+const b = formatExpectedBreakdown(p);
 
-  const plusBtn = document.querySelector('#modal .keypad .plus');
+const isOver = Number(p.zeskanowane || 0) > Number(p.ilosc || 0);
+const isMissing = Number(brak || 0) > 0;
+
+const dmgQty = Number(p.damageQty || 0);
+const hasDamage = dmgQty > 0;
+
+// FV: jeśli wiele dokumentów -> "X = a + b + c"
+const fvText = (b.docCount > 1)
+  ? `FV: <strong>${b.sum}</strong> = ${b.text}`
+  : `FV: <strong>${b.sum}</strong>`;
+
+// Skan: czerwony jeśli nadwyżka
+const skanNumHtml = isOver
+  ? `<span class="modalNumAlert">${Number(p.zeskanowane || 0)}</span>`
+  : `<strong>${Number(p.zeskanowane || 0)}</strong>`;
+
+// Brak: czerwony jeśli > 0
+const brakNumHtml = isMissing
+  ? `<span class="modalNumAlert">${Number(brak || 0)}</span>`
+  : `<strong>${Number(brak || 0)}</strong>`;
+
+// Uszk: pokazuj tylko gdy jest uszkodzenie
+const dmgHtml = hasDamage
+  ? `  Uszk: <span class="modalNumAlert">${dmgQty}</span>`
+  : '';
+
+const modalLineEl = document.getElementById('modalLine');
+if (modalLineEl) {
+  modalLineEl.innerHTML =
+    `${fvText}  ` +
+    `Skan: <span id="editIcon" style="cursor:pointer;">${skanNumHtml}✏️</span>  ` +
+    `Brak: ${brakNumHtml}` +
+    `${dmgHtml}`;
+}
+
+
+
+  renderFillMissingButtons(p);
+
+  const plusBtn = document.getElementById('qtyActionBtn');
   plusBtn.innerText = '+';
   plusBtn.onclick = handlePlus;
+  plusBtn.setAttribute('onclick','handlePlus()');
 
-  document.getElementById('editIcon').onclick = () => {
-    editMode = true;
-    modalBox.style.background = '#fff3cd';
-    plusBtn.innerText = 'Zmień ilość';
-    plusBtn.onclick = handleEdit;
-  };
+  const editIconEl = document.getElementById('editIcon');
+  if (editIconEl) {
+    editIconEl.onclick = () => {
+      editMode = true;
+      modalBox.style.background = '#fff3cd';
+      renderEditButtons(p);
+      plusBtn.setAttribute('onclick','handleEdit()');
+      lockScan(600);
+    };
+  }
+
 
   modalInput.value = '';
   document.getElementById('modal').style.display = 'block';
 }
 
+function renderFillMissingButtons(p) {
+  const wrap = document.getElementById('fillMissingWrap');
+  if (!wrap) return;
+
+  const docs = getProductDocs(p);
+  const totalMissing = Math.max(0, Number(p.ilosc || 0) - Number(p.zeskanowane || 0));
+
+  if (totalMissing <= 0) {
+    wrap.style.display = 'none';
+    wrap.innerHTML = '';
+    return;
+  }
+
+  wrap.style.display = 'block';
+  wrap.innerHTML = '';
+
+  // 1) pierwszy guzik = suma wszystkich braków
+  const btnAll = document.createElement('button');
+  btnAll.type = 'button';
+  btnAll.style.background = '#007bff';
+  btnAll.style.color = '#fff';
+  btnAll.textContent = `+ ${totalMissing}`;
+  btnAll.onclick = () => fillMissingAll();
+  wrap.appendChild(btnAll);
+
+  // 2) jeśli wiele dokumentów -> guziki per dokument
+  if (docs.length > 1) {
+    docs.forEach(d => {
+      if (d.missing <= 0) return;
+
+      const label = (d.doc.docNo || d.doc.base || d.doc.name || 'DOK');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.style.background = '#3d5e7a';
+      b.style.color = '#fff';
+      b.style.marginTop = '6px';
+      b.textContent = `+ ${label} + ${d.missing}`;
+      b.onclick = () => fillMissingDoc(d.doc.id);
+      wrap.appendChild(b);
+    });
+  }
+}
+
+function renderEditButtons(p) {
+  const wrap = document.getElementById('fillMissingWrap');
+  if (!wrap) return;
+
+  const docs = getProductDocs(p);
+  wrap.style.display = 'block';
+  wrap.innerHTML = '';
+
+  // SET SUMA (rozdziela po dokumentach do limitu expected)
+  const btnSum = document.createElement('button');
+  btnSum.type = 'button';
+  btnSum.style.background = '#28a745';
+  btnSum.style.color = '#fff';
+  btnSum.textContent = 'SET SUMA (z keypad)';
+  btnSum.onclick = () => setTotalFromKeypad();
+  wrap.appendChild(btnSum);
+
+  // SET per dokument
+  docs.forEach(d => {
+    const label = (d.doc.docNo || d.doc.base || d.doc.name || 'DOK');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.background = '#6c757d';
+    b.style.color = '#fff';
+    b.style.marginTop = '6px';
+    b.textContent = `SET ${label} (z keypad)`;
+    b.onclick = () => setDocFromKeypad(d.doc.id);
+    wrap.appendChild(b);
+  });
+}
+
+function setDocFromKeypad(docId) {
+  const p = products[activeIndex];
+  const val = Number(modalInput.value || 0);
+  if (val < 0) return;
+
+  const before = p.zeskanowane;
+
+  if (!p.docScanned) p.docScanned = {};
+  p.docScanned[docId] = val;
+  recalcProductTotals(p);
+
+  registerScan(p.kod, currentInputCode, before, p.zeskanowane, true, val, docId);
+  closeModal(); renderTable(); saveState();
+}
+
+function setTotalFromKeypad() {
+  const p = products[activeIndex];
+  const total = Number(modalInput.value || 0);
+  if (total < 0) return;
+
+  const before = p.zeskanowane;
+  const docs = getProductDocs(p);
+
+  // zeruj
+  p.docScanned = p.docScanned || {};
+  docs.forEach(d => { p.docScanned[d.doc.id] = 0; });
+
+  // rozdziel po kolei do expected
+  let remaining = total;
+  docs.forEach(d => {
+    if (remaining <= 0) return;
+    const take = Math.min(d.exp, remaining);
+    p.docScanned[d.doc.id] = take;
+    remaining -= take;
+  });
+
+  // nadwyżkę (jeśli jest) dorzuć do pierwszego dokumentu
+  if (remaining > 0 && docs.length > 0) {
+    p.docScanned[docs[0].doc.id] = Number(p.docScanned[docs[0].doc.id] || 0) + remaining;
+  }
+
+  recalcProductTotals(p);
+
+  const entries = [];
+docs.forEach(d => {
+  const v = Number(p.docScanned?.[d.doc.id] || 0);
+  if (v > 0) {
+    entries.push({
+      productKod: p.kod,
+      inputCode: currentInputCode,
+      change: v,
+      mode: 'set',
+      docId: d.doc.id
+    });
+  }
+});
+
+if (entries.length > 0) registerScanEntries(entries);
+
+  closeModal(); renderTable(); saveState();
+}
+
+
+function fillMissingAll() {
+  const p = products[activeIndex];
+  const before = p.zeskanowane;
+
+  const docs = getProductDocs(p);
+
+  const entries = [];
+
+  docs.forEach(d => {
+    if (d.missing > 0) {
+      addScanToDoc(p, d.doc.id, d.missing);
+
+      entries.push({
+        productKod: p.kod,
+        inputCode: currentInputCode,
+        change: d.missing,
+        mode: 'ff',          // <- specjalny tryb dla FF
+        docId: d.doc.id      // <- KONKRETNY dokument => Dok. ma nr
+      });
+    }
+  });
+
+  // jeśli nie było czego uzupełniać, nic nie logujemy
+  if (entries.length > 0) registerScanEntries(entries);
+
+  closeModal(); renderTable(); saveState();
+}
+
+
+function fillMissingDoc(docId) {
+  const p = products[activeIndex];
+  const before = p.zeskanowane;
+
+  const exp = Number(p.docExpected?.[docId] || 0);
+  const scn = Number(p.docScanned?.[docId] || 0);
+  const add = Math.max(0, exp - scn);
+  if (add <= 0) return;
+
+  addScanToDoc(p, docId, add);
+
+  registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, add, docId);
+  closeModal(); renderTable(); saveState();
+}
+
+
 function handlePlus() {
+    soundFound();
   const val = Number(modalInput.value || 0);
   if (!val) return;
   const p = products[activeIndex];
-  const before = p.zeskanowane;
-  p.zeskanowane += val;
-  registerScan(p.kod, currentInputCode, before, p.zeskanowane);
-  closeModal(); renderTable();
+const before = p.zeskanowane;
+
+const docId = pickDocForScan(p);
+addScanToDoc(p, docId, val);
+
+registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, val, docId);
+
+  closeModal(); renderTable();saveState();
 }
 
 function handleEdit() {
-  const val = Number(modalInput.value || 0);
-  if (val < 0) return;
-  const p = products[activeIndex];
-  const before = p.zeskanowane;
-  p.zeskanowane = val;
-  registerScan(p.kod, currentInputCode, before, val, true);
-  closeModal(); renderTable();
+  // edycja jest obsługiwana przez przyciski SET w renderEditButtons()
+  return;
 }
+
 
 function fillMissing() {
   const p = products[activeIndex];
@@ -292,44 +3527,480 @@ function fillMissing() {
   const add = Math.max(0, p.ilosc - p.zeskanowane);
   if (add <= 0) return;
   p.zeskanowane += add;
-  registerScan(p.kod, currentInputCode, before, p.zeskanowane);
-  closeModal(); renderTable();
+  registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, add);
+  closeModal(); renderTable();saveState();
 }
 
-function registerScan(productKod, inputCode, before, after, edit=false) {
-  // Start licznika na pierwszej zmianie 0 -> >0 (dowolny produkt)
-  if (!scanStartTime && before === 0 && after > 0) scanStartTime = new Date();
+
+function registerScanEntries(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return;
+
+  // start i czas – wspólny dla całej akcji
+  if (!scanStartTime) scanStartTime = new Date();
   lastScanTime = new Date();
-  scanLog.push({ productKod, inputCode, time: lastScanTime, edit });
+  const t = lastScanTime;
+
+  entries.forEach(e => {
+    const productKod = e.productKod;
+    const inputCode  = e.inputCode;
+    const change     = Number(e.change || 0);
+    const mode       = e.mode || 'add';  // add | set | ff
+    const docId      = e.docId ?? null;
+
+    scanLog.push({
+      productKod,
+      inputCode,
+      time: t,
+      edit: (mode === 'set'),
+      change,
+      mode,
+      docId,
+      docLabel: resolveDocLabel(docId)
+    });
+  });
+
+  renderLastScansTable();
+  renderDocsInfo();
 }
+
+function registerScan(productKod, inputCode, before, after, edit=false, delta=null, docId=null, modeOverride=null) {
+  if (!scanStartTime && after > 0) scanStartTime = new Date();
+  lastScanTime = new Date();
+
+  const change = (delta !== null)
+    ? Number(delta)
+    : (edit ? after : (after - before));
+
+  const mode = modeOverride ? modeOverride : (edit ? 'set' : 'add');
+
+  registerScanEntries([{
+    productKod,
+    inputCode,
+    change,
+    mode,
+    docId
+  }]);
+}
+
+
+
+
+
+
 
 function closeModal() {
   document.getElementById('modal').style.display = 'none';
   document.getElementById('altCodeSection').style.display = 'none';
   document.getElementById('altCodeInput').value = '';
+
+  // reset przycisku akcji (na wszelki wypadek)
+  const plusBtn = document.getElementById('qtyActionBtn');
+  if (plusBtn) {
+    plusBtn.innerText = '+';
+    plusBtn.onclick = handlePlus;
+    plusBtn.setAttribute('onclick','handlePlus()');
+  }
+
   focusScan();
 }
 
+// ===== INFO (komentarz) =====
+function openInfoModal() {
+  if (activeIndex === null || !products[activeIndex]) return;
+
+  const p = products[activeIndex];
+
+  const m = document.getElementById('infoModal');
+  const ta = document.getElementById('infoText');
+  const title = document.getElementById('infoModalTitle');
+  const sub = document.getElementById('infoModalSub');
+
+  if (!m || !ta || !title || !sub) return;
+
+  title.textContent = p.nazwa || '(bez nazwy)';
+  sub.textContent = `LP: ${activeIndex + 1} | Kod: ${p.kod}`;
+
+  ta.value = String(p.infoComment || '');
+
+  m.style.display = 'block';
+  setTimeout(() => { try { ta.focus(); } catch(e) {} }, 50);
+}
+// ===== USZKODZENIA =====
+function openDamageModal() {
+  if (activeIndex === null || !products[activeIndex]) return;
+  const p = products[activeIndex];
+
+  const m = document.getElementById('damageModal');
+  const title = document.getElementById('damageModalTitle');
+  const sub = document.getElementById('damageModalSub');
+  const qty = document.getElementById('damageQty');
+  const desc = document.getElementById('damageDesc');
+
+  if (!m || !title || !sub || !qty || !desc) return;
+
+  title.textContent = p.nazwa || '(bez nazwy)';
+  sub.textContent = `LP: ${activeIndex + 1} | Kod: ${p.kod}`;
+
+  qty.value = (p.damageQty !== undefined && p.damageQty !== null) ? String(p.damageQty) : '';
+  desc.value = String(p.damageDesc || '');
+
+  m.style.display = 'block';
+  setTimeout(() => { try { qty.focus(); } catch(e) {} }, 50);
+  renderDamagePhotos();
+}
+
+function closeDamageModal() {
+  const m = document.getElementById('damageModal');
+  if (m) m.style.display = 'none';
+
+  updateDamageBtnLabel(); // ✅ od razu pokaż 📷-X na przycisku w modalu produktu
+  renderTable();
+  focusScan();
+}
+
+
+function saveDamage() {
+  if (activeIndex === null || !products[activeIndex]) return;
+
+  const qtyEl = document.getElementById('damageQty');
+  const descEl = document.getElementById('damageDesc');
+
+  const q = qtyEl ? Number(String(qtyEl.value || '0').replace(',', '.')) : 0;
+  const d = descEl ? String(descEl.value || '').trim() : '';
+
+  if (q < 0) { alert('Ilość nie może być ujemna'); return; }
+  if (q > 0 && d.length === 0) { alert('Dodaj opis uszkodzenia'); return; }
+
+  products[activeIndex].damageQty = q;
+  products[activeIndex].damageDesc = d;
+
+saveState();
+renderDocsInfo();   // ✅
+renderTable();
+closeDamageModal();
+  
+
+  // odśwież napisy przycisków w modalu (jak nadal otwarty)
+  try { openModal(activeIndex, currentInputCode); } catch(e) {}
+}
+
+// ===== ZDJĘCIA USZKODZEŃ (kompresja + localStorage) =====
+const MAX_PHOTO_EDGE = 1024;   // max dłuższy bok
+const PHOTO_QUALITY = 0.6;     // JPEG quality 0..1 (mniej = mniejsze KB)
+
+function triggerDamagePhotoPick() {
+  if (activeIndex === null || !products[activeIndex]) return;
+  const inp = document.getElementById('damagePhotoInput');
+  if (!inp) return;
+  inp.value = ''; // reset, żeby ponowny wybór tego samego działał
+  inp.click();
+}
+
+(function bindDamagePhotoInput(){
+  const inp = document.getElementById('damagePhotoInput');
+  if (!inp) return;
+
+  inp.addEventListener('change', async (e) => {
+    if (activeIndex === null || !products[activeIndex]) return;
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const p = products[activeIndex];
+    if (!Array.isArray(p.damagePhotos)) p.damagePhotos = [];
+
+    for (const f of files) {
+      try {
+        const dataUrl = await resizeAndCompressImageFile(f, MAX_PHOTO_EDGE, PHOTO_QUALITY);
+        p.damagePhotos.push({
+          dataUrl,
+          ts: Date.now()
+        });
+      } catch (err) {
+        console.error('photo error:', err);
+        alert('Nie udało się dodać jednego ze zdjęć.');
+      }
+    }
+
+saveState();
+renderDocsInfo();   // ✅
+renderDamagePhotos();
+updateDamageBtnLabel();
+renderTable(); 
+
+
+  });
+})();
+
+
+function resizeAndCompressImageFile(file, maxEdge, quality) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = reject;
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const w = img.width || 1;
+        const h = img.height || 1;
+
+        let nw = w, nh = h;
+        const longer = Math.max(w, h);
+
+        if (longer > maxEdge) {
+          const scale = maxEdge / longer;
+          nw = Math.round(w * scale);
+          nh = Math.round(h * scale);
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = nw;
+        canvas.height = nh;
+
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) return reject(new Error('no ctx'));
+        ctx.drawImage(img, 0, 0, nw, nh);
+
+        // JPEG – najmniejsze i wspierane przez jsPDF addImage
+        const out = canvas.toDataURL('image/jpeg', quality);
+        resolve(out);
+      };
+      img.src = String(fr.result || '');
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+function renderDamagePhotos() {
+  const wrap = document.getElementById('damagePhotosWrap');
+  const grid = document.getElementById('damagePhotosGrid');
+  if (!wrap || !grid) return;
+
+  if (activeIndex === null || !products[activeIndex]) {
+    wrap.style.display = 'none';
+    grid.innerHTML = '';
+    return;
+  }
+
+  const p = products[activeIndex];
+  const list = Array.isArray(p.damagePhotos) ? p.damagePhotos : [];
+
+  if (!list.length) {
+    wrap.style.display = 'none';
+    grid.innerHTML = '';
+    return;
+  }
+
+  wrap.style.display = 'block';
+  grid.innerHTML = '';
+
+  list.forEach((ph, idx) => {
+    const item = document.createElement('div');
+    item.style.width = '96px';
+item.style.flex = '0 0 96px';
+
+
+    item.innerHTML = `
+      <div style="position:relative;">
+        <img src="${ph.dataUrl}"
+     style="width:96px; height:96px; object-fit:cover; border-radius:10px; border:1px solid #ddd; cursor:pointer;" />
+
+        <button type="button"
+                style="position:absolute; top:-6px; right:-6px; width:auto; padding:6px 8px; border-radius:999px; background:#dc3545; color:#fff; border:2px solid #bd2130; font-size:12px;"
+                title="Usuń"
+        >✕</button>
+      </div>
+    `;
+
+    const imgEl = item.querySelector('img');
+    const delBtn = item.querySelector('button');
+
+    imgEl.onclick = () => openPhotoViewer(idx);
+    delBtn.onclick = () => {
+      if (!confirm('Usunąć to zdjęcie?')) return;
+      p.damagePhotos.splice(idx, 1);
+      saveState();
+      renderDamagePhotos();
+      updateDamageBtnLabel(); // ✅ aktualizuj 📷-X
+      renderTable();
+      renderDocsInfo();   // ✅
+    };
+
+
+    grid.appendChild(item);
+  });
+}
+
+function openPhotoViewer(photoIndex) {
+  if (activeIndex === null || !products[activeIndex]) return;
+  const p = products[activeIndex];
+  const list = Array.isArray(p.damagePhotos) ? p.damagePhotos : [];
+  const ph = list[photoIndex];
+  if (!ph) return;
+
+  const m = document.getElementById('photoViewerModal');
+  const img = document.getElementById('photoViewerImg');
+  const cap = document.getElementById('photoViewerCaption');
+
+  if (!m || !img || !cap) return;
+
+  img.src = ph.dataUrl;
+
+  const lp = activeIndex + 1;
+  cap.textContent = `Pozycja ${lp} | Kod: ${p.kod} | ${p.nazwa || ''}`;
+
+  m.style.display = 'block';
+}
+
+function closePhotoViewer() {
+  const m = document.getElementById('photoViewerModal');
+  if (m) m.style.display = 'none';
+}
+
+
+function closeInfoModal() {
+  const m = document.getElementById('infoModal');
+  if (m) m.style.display = 'none';
+  focusScan();
+}
+
+function saveInfoComment() {
+  if (activeIndex === null || !products[activeIndex]) return;
+
+  const ta = document.getElementById('infoText');
+  const txt = ta ? String(ta.value || '').trim() : '';
+
+  products[activeIndex].infoComment = txt; // <-- zapis do pozycji
+
+  // ✅ DODAJ TO: odśwież przycisk w modalu produktu od razu po zapisie
+  const infoBtn = document.getElementById('infoBtn');
+  if (infoBtn) infoBtn.textContent = txt.length ? '💬 Info ✓' : '💬 + Info';
+
+  saveState();
+renderDocsInfo();   // ✅
+closeInfoModal();
+  
+}
+
+
+
 // ===== INNY KOD KRESKOWY =====
+
+// Fokus na pole ALT kodu (po otwarciu sekcji / po kliknięciu klawiatury)
+function focusAltCodeInput() {
+  const i = document.getElementById('altCodeInput');
+  if (!i) return;
+  setTimeout(() => { try { i.focus(); } catch(e) {} }, 30);
+}
+
+// Pokaz/ukryj klawiaturę ALT (⌨️ przy polu)
+function toggleAltKeypad(e){
+  if (e) e.stopPropagation();
+
+  const wrap = document.getElementById('altKeypadWrap');
+  if (!wrap) return;
+
+  const willShow = (wrap.style.display === 'none' || !wrap.style.display);
+  wrap.style.display = willShow ? 'block' : 'none';
+
+  focusAltCodeInput();
+
+  // dźwięk jak klik klawisza (u Ciebie soundFound robi ten “klik”)
+  if (typeof soundFound === 'function') soundFound();
+}
+
+// Auto-zapis ALT kodu po 13 cyfrach (skaner)
+(function bindAltCodeAutoSave(){
+  // UWAGA: to zadziała dopiero gdy element istnieje w DOM
+  // (u Ciebie istnieje, bo jest w HTML modala)
+  const inp = document.getElementById('altCodeInput');
+  if (!inp) return;
+
+  inp.addEventListener('input', () => {
+    // tylko cyfry
+    let v = String(inp.value || '').replace(/\D/g,'');
+    if (v !== inp.value) inp.value = v;
+
+    // skaner często “wkleja” na raz - jeśli wpadnie 13+ cyfr -> tnij i zapisuj
+    if (v.length >= 13) {
+      inp.value = v.slice(0, 13);
+
+      if (typeof soundFound === 'function') soundFound();
+
+      // zapis
+      saveAltCode();
+    }
+  });
+})();
+
+function removeAltCode(code) {
+  if (activeIndex === null || !products[activeIndex]) return;
+
+  const p = products[activeIndex];
+  if (!Array.isArray(p.altCodes) || !p.altCodes.includes(code)) return;
+
+  if (!confirm(`Usunąć ten kod?\n${code}`)) return;
+
+  p.altCodes = p.altCodes.filter(c => c !== code);
+
+saveState();
+updateAltCodeBtnLabel();
+renderAltCodesInSection();
+renderDocsInfo();   // ✅
+
+  // odśwież modal (zostajemy na tej samej pozycji)
+  openModal(activeIndex, currentInputCode);
+}
+
 function toggleAltCode() {
   const sec = document.getElementById('altCodeSection');
+  const inp = document.getElementById('altCodeInput');
+  const keypad = document.getElementById('altKeypadWrap');
   if (!sec) return;
-  sec.style.display = (sec.style.display === 'none' || !sec.style.display) ? 'block' : 'none';
-  if (sec.style.display === 'block') document.getElementById('altCodeInput').value = '';
+
+  const willShow = (sec.style.display === 'none' || !sec.style.display);
+  sec.style.display = willShow ? 'block' : 'none';
+
+  if (willShow) {
+    if (inp) inp.value = '';
+    if (keypad) keypad.style.display = 'none'; 
+    focusAltCodeInput();  
+    renderAltCodesInSection();                     
+  }
 }
-function pressAltKey(v) { document.getElementById('altCodeInput').value += String(v); }
+
+
+function pressAltKey(v) {
+  const i = document.getElementById('altCodeInput');
+  if (!i) return;
+  i.value += String(v);
+  if (typeof soundFound === 'function') soundFound(); // dźwięk
+  i.dispatchEvent(new Event('input', { bubbles:true })); // żeby auto-save działał też z klawiatury
+}
 function backAlt() {
   const i = document.getElementById('altCodeInput');
+  if (!i) return;
   i.value = i.value.slice(0, -1);
+  if (typeof soundFound === 'function') soundFound();
+  i.dispatchEvent(new Event('input', { bubbles:true }));
 }
-function clearAlt() { document.getElementById('altCodeInput').value = ''; }
+function clearAlt() {
+  const i = document.getElementById('altCodeInput');
+  if (!i) return;
+  i.value = '';
+  if (typeof soundFound === 'function') soundFound();
+  i.dispatchEvent(new Event('input', { bubbles:true }));
+}
 function saveAltCode() {
   if (activeIndex === null) return;
   const p = products[activeIndex];
-  const raw = document.getElementById('altCodeInput').value || '';
+
+  const inpEl = document.getElementById('altCodeInput');
+  const raw = inpEl ? (inpEl.value || '') : '';
   const code = String(raw).replace(/[^0-9]/g, '').trim();
+
   if (code.length < 4) { alert('Kod jest za krótki'); return; }
   if (code === p.kod) { alert('To jest główny kod produktu'); return; }
+
   if (!Array.isArray(p.altCodes)) p.altCodes = [];
   if (p.altCodes.includes(code)) { alert('Ten kod już istnieje'); return; }
 
@@ -337,19 +4008,43 @@ function saveAltCode() {
   const taken = products.some(x => x.kod === code);
   if (taken) { alert('Ten kod jest już głównym kodem innego produktu'); return; }
 
+  // ZAPIS
   p.altCodes.push(code);
-  document.getElementById('altCodeSection').style.display = 'none';
-  document.getElementById('altCodeInput').value = '';
+  updateAltCodeBtnLabel();
 
-  // odśwież info
-  openModal(activeIndex, currentInputCode);
+
+  // posprzątaj UI alt-kodu (opcjonalnie)
+  const sec = document.getElementById('altCodeSection');
+  const kp  = document.getElementById('altKeypadWrap');
+  if (inpEl) inpEl.value = '';
+  if (kp) kp.style.display = 'none';
+  if (sec) sec.style.display = 'none';
+
+  // utrwal + odśwież tabelę
+  saveState();
+  renderTable();
+  renderDocsInfo();   // ✅
+
+  // ✅ zamknij modale i ustaw fokus na skanowanie
+  closeModal();     // closeModal() już woła focusScan()
+  // (gdybyś kiedyś zmienił closeModal i usunął focusScan, to zostaw dodatkowo:)
+  // focusScan();
 }
 
-function pressKey(v) { modalInput.value += v; }
-function backspace() { modalInput.value = modalInput.value.slice(0, -1); }
-function clearInput() { modalInput.value = ''; }
+
+function pressKey(v) {  
+    soundFound();
+    modalInput.value += v;
+    }
+function backspace() { 
+    soundFound();
+    modalInput.value = modalInput.value.slice(0, -1); }
+function clearInput() {
+    soundFound();
+     modalInput.value = ''; }
 
 function openUnknownModal(code) {
+  soundNotFound();
   unknownCodeCache = code;
   document.getElementById('unknownCode').innerText = code;
   document.getElementById('unknownAddSection').style.display = 'none';
@@ -359,8 +4054,21 @@ function openUnknownModal(code) {
   document.getElementById('unknownName').value = '';
   document.getElementById('unknownQty').value = '';
   document.getElementById('unknownModal').style.display = 'block';
+  lockScan(600);
 }
+function computeNoDocExtras(){
+  let extraPos = 0;
+  let extraQty = 0;
 
+  for (const p of (products || [])) {
+    const nd = Number(p?.docScanned?.noDoc || 0);
+    if (nd > 0) {
+      extraPos++;
+      extraQty += nd;
+    }
+  }
+  return { extraPos, extraQty };
+}
 function closeUnknownModal() {
   document.getElementById('unknownModal').style.display = 'none';
   focusScan();
@@ -384,26 +4092,207 @@ function confirmUnknown() {
   const qty = Number(document.getElementById('unknownQty').value || 0);
   if (!name || qty <= 0) { alert('Uzupełnij nazwę produktu oraz ilość'); return; }
 
-  // Start licznika jeśli to pierwsza akcja
   if (!scanStartTime) scanStartTime = new Date();
   lastScanTime = new Date();
-  scanLog.push({ code: unknownCodeCache, time: lastScanTime, unknown: true });
 
-  products.push({ kod: unknownCodeCache, nazwa: name, ilosc: 0, zeskanowane: qty, added: true, altCodes: [] });
-  closeUnknownModal(); renderTable();
+  // ✅ najpierw dodaj produkt (żeby od razu była nazwa w "ostatnich skanach")
+  products.push({
+    kod: unknownCodeCache,
+    nazwa: name,
+    ilosc: 0,
+    zeskanowane: qty,
+    added: true,
+    altCodes: [],
+    docExpected: {},
+    docLines: {},
+    docScanned: { noDoc: qty },   // ✅ KLUCZ: będzie liczone jako "poza dokumentem"
+    damageQty: 0,
+    damageDesc: '',
+    damagePhotos: [],
+    infoComment: ''
+  });
+
+  // ✅ log: brak dokumentu
+  registerScanEntries([{
+    productKod: unknownCodeCache,
+    inputCode: unknownCodeCache,
+    change: qty,
+    mode: 'add',
+    docId: null
+  }]);
+
+  closeUnknownModal();
+  renderTable();
+  saveState();
 }
+
+
 
 function deleteRow(e, i) {
   e.stopPropagation();
   if (!products[i].added) return;
   if (!confirm('Usunąć dodaną pozycję z dokumentu?')) return;
+
   products.splice(i, 1);
+
   renderTable();
+  renderDocsInfo();        // ✅ TO BRAKOWAŁO
+  renderLastScansTable();  // (opcjonalnie, ale polecam)
+  saveState();
+  focusScan();
 }
+
+
+function openDamageFromRow(e, i) {
+  if (e) e.stopPropagation();      // żeby nie otwierał się modal produktu
+  activeIndex = i;                  // ustawiamy aktywną pozycję
+  currentInputCode = products[i]?.kod || null;
+  openDamageModal();                // otwieramy modal uszkodzeń
+}
+
+// === PODSUMOWANIE: helpery ===
+function escHtml(s) {
+  return String(s ?? '')
+    .replaceAll('&','&amp;')
+    .replaceAll('<','&lt;')
+    .replaceAll('>','&gt;')
+    .replaceAll('"','&quot;')
+    .replaceAll("'",'&#039;');
+}
+
+function buildDocSummaryBlock(docObj) {
+  const d = docObj || {};
+  const docId = d.id;
+
+  const sup   = String(d.supplier || '').trim() || '-';
+  const docNo = String(d.docNo || '').trim() || '-';
+  const file  = String(d.name || '').trim() || '-';
+
+  const st = computeDocStats(docId);      // ok/diff/damages/comments/altCodes/photos
+  const totals = computeDocTotals(docId); // expected/scanned
+
+  const hasAnyPos = (st.totalPos > 0) || (totals.expected > 0) || (totals.scanned > 0);
+const qtyOk = hasAnyPos && (st.diff === 0) && (st.extraPos === 0) && (totals.expected === totals.scanned);
+
+
+  // Status kolor: OK zielony, inaczej czerwony
+  const statusHtml = !hasAnyPos
+    ? `<div style="color:#6c757d; font-weight:bold;">(brak pozycji w dokumencie)</div>`
+    : (qtyOk
+        ? `<div style="color:green; font-weight:bold;">✅ Dokument zgodny</div>`
+        : `<div style="color:#dc3545; font-weight:bold;">⚠️ Dokument niezgodny</div>`);
+
+  // Dodatkowe liczniki (opcjonalne, ale fajne do szybkiego podglądu)
+  const extras = [];
+  if (st.damages)  extras.push(`Uszk.: ${st.damages}`);
+  if (st.comments) extras.push(`Info: ${st.comments}`);
+  if (st.altCodes) extras.push(`Alt: ${st.altCodes}`);
+  if (st.photos)   extras.push(`Zdjęcia: ${st.photos}`);
+
+  let html = `
+    <div style="border:1px solid #ccc; border-radius:10px; padding:10px; margin:10px 0;">
+      <div style="font-weight:bold;">
+        Dostawca: ${escHtml(sup)} | Dokument: ${escHtml(docNo)}
+        <div style="font-size:12px; color:#666; margin-top:2px;">
+          Plik: ${escHtml(file)}
+        </div>
+      </div>
+
+      <div style="margin-top:6px;">
+        ${statusHtml}
+      </div>
+
+      <div style="font-size:12px; color:#444; margin-top:4px;">
+        Pozycje OK: <strong>${st.ok}</strong> / ${st.totalPos}
+        | Suma FV: <strong>${totals.expected}</strong>
+        | Suma skan: <strong>${totals.scanned}</strong>
+      </div>
+
+      ${extras.length ? `<div style="font-size:12px; color:#444; margin-top:2px;">${extras.join(' | ')}</div>` : ''}
+  `;
+
+  // Jeśli niezgodny -> lista braków/nadwyżek dla TEGO dokumentu
+ // Jeśli niezgodny -> lista braków/nadwyżek dla TEGO dokumentu
+if (!qtyOk && hasAnyPos) {
+  const rows = [];
+
+  const singleDoc = (Array.isArray(sourceFiles) && sourceFiles.length === 1 && sourceFiles[0]?.id === docId);
+
+  // 1) Różnice na pozycjach z FV (docExpected > 0)
+  for (const p of (products || [])) {
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    if (exp <= 0) continue;
+
+    const scn = Number(p?.docScanned?.[docId] || 0);
+    const brak = Math.max(0, exp - scn);
+    const nad  = Math.max(0, scn - exp);
+
+    if (brak === 0 && nad === 0) continue;
+
+    rows.push({
+      nazwa: String(p?.nazwa || ''),
+      kod: String(p?.kod || ''),
+      brak, nad,
+      extra: false
+    });
+  }
+
+  // 2) ✅ Pozycje zeskanowane w tym dokumencie, których NIE MA na FV (exp=0, scn>0)
+  for (const p of (products || [])) {
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    const scn = Number(p?.docScanned?.[docId] || 0);
+    if (exp === 0 && scn > 0) {
+      rows.push({
+        nazwa: String(p?.nazwa || ''),
+        kod: String(p?.kod || ''),
+        brak: 0,
+        nad: scn,
+        extra: true,
+        extraLabel: 'poza FV'
+      });
+    }
+  }
+
+  // 3) ✅ SINGLE DOC: skany "poza dokumentem" (noDoc) – typowo dodane ręcznie niezgodności
+  // (dla wielu dokumentów to jest globalnie „poza dokumentami”)
+  if (singleDoc) {
+    for (const p of (products || [])) {
+      const nd = Number(p?.docScanned?.noDoc || 0);
+      if (nd > 0) {
+        rows.push({
+          nazwa: String(p?.nazwa || ''),
+          kod: String(p?.kod || ''),
+          brak: 0,
+          nad: nd,
+          extra: true,
+          extraLabel: 'dodane ręcznie'
+        });
+      }
+    }
+  }
+
+  if (rows.length) {
+    html += `<ul style="margin:8px 0 0 18px;">`;
+    for (const r of rows) {
+      const tag = r.extra ? ` <span style="color:#666;">(${escHtml(r.extraLabel || 'extra')})</span>` : '';
+      html += `<li>${escHtml(r.nazwa)} (${escHtml(r.kod)}) – Brak: <strong>${r.brak}</strong>, Nadwyżka: <strong>${r.nad}</strong>${tag}</li>`;
+    }
+    html += `</ul>`;
+  } else {
+    html += `<div style="margin-top:6px; color:#666; font-size:12px;"><em>Brak pozycji do wyświetlenia (różnice nie wykryte na liniach, ale sumy/stan wskazuje problem).</em></div>`;
+  }
+}
+
+
+  html += `</div>`;
+  return html;
+}
+
 
 function closeDocument() {
   let html = '<h4>Podsumowanie sprawdzania dostawy</h4>';
 
+  // CZAS
   if (scanStartTime && lastScanTime) {
     const totalSec = Math.round((lastScanTime - scanStartTime) / 1000);
     html += `<p><strong>Czas rozpoczęcia:</strong> ${scanStartTime.toLocaleString()}</p>`;
@@ -413,38 +4302,137 @@ function closeDocument() {
     html += '<p><strong>Czas sprawdzania:</strong> nie rozpoczęto</p>';
   }
 
-  const diff = products.filter(p => p.zeskanowane !== p.ilosc);
-  if (diff.length === 0) {
-    html += '<p style="color:green;"><strong>Dostawa zgodna – brak niezgodności.</strong></p>';
+// ✅ NOWE: Raport łączony
+// ✅ Raport łączony (inteligentny opis + inny przycisk gdy dostawa zgodna)
+const protocolNeeded = shouldGenerateDiscrepancyProtocol();
+
+html += '<h4>Raport łączony</h4>';
+
+if (!protocolNeeded) {
+  html += `<div style="font-weight:bold; color:#28a745; margin-top:2px;">
+             Raport łączony — Dostawa zgodna
+           </div>`;
+  html += `<div style="margin:4px 0 10px 0; color:#444;">
+             Wygeneruje tylko Raport bez protokołu
+           </div>`;
+  html += `<div style="margin:12px 0; display:flex; gap:8px; flex-direction:column;">
+             <button onclick="generateCheckReport()">Raport sprawdzania dostawy (PDF)</button>
+           </div>`;
+} else {
+  html += `<div style="margin:12px 0; display:flex; gap:8px; flex-direction:column;">
+             <button onclick="generateCheckReportWithProtocol()">Raport sprawdzania + Protokół niezgodności (PDF)</button>
+           </div>`;
+}
+
+
+// ✅ Osobno (bez alertów przy dostawie zgodnej)
+if (!protocolNeeded) {
+  html += `<div style="margin-top:12px; font-weight:bold; color:#28a745;">
+             Generuj raporty osobno — Dostawa zgodna
+           </div>`;
+  html += `<div style="margin:4px 0 10px 0; color:#444;">
+             Wygeneruje tylko Raport bez protokołu
+           </div>`;
+  html += `<div style="margin:8px 0; display:flex; gap:8px; flex-direction:column;">
+             <button onclick="generateCheckReport()">Raport sprawdzania dostawy (PDF)</button>
+           </div>`;
+} else {
+  html += '<div style="margin-top:12px; font-weight:bold;">Generuj raporty osobno</div>';
+  html += '<div style="margin:8px 0; display:flex; gap:8px; flex-direction:column;">';
+  html += '<button onclick="generateDiscrepancyReport()">Protokół niezgodności (PDF)</button>';
+  html += '<button onclick="generateCheckReport()">Raport sprawdzania dostawy (PDF)</button>';
+  html += '</div>';
+}
+
+
+
+  // DOKUMENTY: dostawca + plik + status per dokument
+  const docsCount = Array.isArray(sourceFiles) ? sourceFiles.length : 0;
+
+  html += `<h4>Dokumenty</h4>`;
+
+  if (docsCount === 0) {
+    html += `<p><em>Brak wgranych dokumentów.</em></p>`;
   } else {
-    html += '<h4>Wykryte niezgodności:</h4><ul>';
-    diff.forEach(p => {
-      const brak = Math.max(0, p.ilosc - p.zeskanowane);
-      const nad = Math.max(0, p.zeskanowane - p.ilosc);
-      html += `<li>${p.nazwa} (${p.kod}) – Brak: ${brak}, Nadwyżka: ${nad}</li>`;
+    // Bloki per dokument (to daje dokładnie to co chcesz: "ten plik zgodny", "tamten niezgodny + lista")
+    for (const d of sourceFiles) {
+      html += buildDocSummaryBlock(d);
+    }
+
+    // Krótka informacja zbiorcza
+const globalExtra = computeNoDocExtras(); // pozycje poza dokumentami (noDoc)
+
+const anyBad = sourceFiles.some(d => {
+  const st = computeDocStats(d.id);
+  const totals = computeDocTotals(d.id);
+
+  const hasAnyPos = (st.totalPos > 0) || (totals.expected > 0) || (totals.scanned > 0);
+  if (!hasAnyPos) return false;
+
+  const qtyOk = (st.diff === 0) && (st.extraPos === 0) && (totals.expected === totals.scanned);
+  return !qtyOk;
+}) || (globalExtra.extraPos > 0);
+
+if (!anyBad) {
+  html += `<p style="color:green; font-weight:bold;">Wszystkie dokumenty zgodne – brak niezgodności.</p>`;
+} else {
+  const extraLine = (globalExtra.extraPos > 0)
+    ? `<div style="margin-top:4px; color:#dc3545; font-weight:bold;">⚠️ Poza dokumentami: ${globalExtra.extraPos} poz. (łącznie ${globalExtra.extraQty} szt.)</div>`
+    : '';
+  html += `<p style="color:#dc3545; font-weight:bold;">Wykryto niezgodności – patrz szczegóły w blokach dokumentów powyżej.</p>${extraLine}`;
+}
+  }
+
+  // USZKODZENIA (jak było, globalnie)
+  const damages = (products || [])
+    .map((p, idx) => ({
+      idx,
+      p,
+      qty: Number(p.damageQty || 0),
+      desc: String(p.damageDesc || '').trim(),
+      photos: Array.isArray(p.damagePhotos) ? p.damagePhotos.length : 0
+    }))
+    .filter(x => x.qty > 0);
+
+  if (damages.length === 0) {
+    html += '<h4>Uszkodzenia:</h4><p>Brak uszkodzeń.</p>';
+  } else {
+    html += '<h4>Uszkodzenia:</h4><ul>';
+    damages.forEach(d => {
+      const photoTxt = d.photos > 0 ? `, Zdjęcia: ${d.photos}` : '';
+      const descTxt = d.desc ? `, Opis: ${escHtml(d.desc)}` : '';
+      html += `<li>${escHtml(d.p.nazwa)} (${escHtml(d.p.kod)}) – Ilość: <strong>${d.qty}</strong>${photoTxt}${descTxt}</li>`;
     });
     html += '</ul>';
   }
 
-  html += '<div style="margin-top:12px; display:flex; gap:8px; flex-direction:column;">';
-  html += '<button onclick="generateDiscrepancyReport()">Protokół niezgodności (PDF)</button>';
-  html += '<button onclick="generateCheckReport()">Raport sprawdzania dostawy (PDF)</button>';
-  html += '</div>';
-
   document.getElementById('summaryContent').innerHTML = html;
   document.getElementById('summaryModal').style.display = 'block';
 }
+
 
 function closeSummary() {
   document.getElementById('summaryModal').style.display = 'none';
   focusScan();
 }
 
-// ===== PDF GENERATORY =====
-function generateDiscrepancyReport() {
-  const { jsPDF } = window.jspdf || {};
-  if (!jsPDF) { alert('Brak biblioteki jsPDF'); return; }
-  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+function plToAscii(s) {
+  return String(s ?? '')
+    // małe
+    .replaceAll('ą','a').replaceAll('ć','c').replaceAll('ę','e').replaceAll('ł','l')
+    .replaceAll('ń','n').replaceAll('ó','o').replaceAll('ś','s').replaceAll('ż','z').replaceAll('ź','z')
+    // duże
+    .replaceAll('Ą','A').replaceAll('Ć','C').replaceAll('Ę','E').replaceAll('Ł','L')
+    .replaceAll('Ń','N').replaceAll('Ó','O').replaceAll('Ś','S').replaceAll('Ż','Z').replaceAll('Ź','Z');
+}
+
+// opcjonalnie: jeśli chcesz dodatkowo usuwać “dziwne” znaki (emoji itp.) z PDF
+function pdfSafe(s) {
+  return plToAscii(s).replace(/[^\x20-\x7E]/g, ''); // zostawia drukowalne ASCII
+}
+
+function renderDiscrepancyProtocol(doc, { startOnNewPage = false } = {}) {
+  if (startOnNewPage) doc.addPage();
 
   doc.setFontSize(10);
   doc.text('Bricomarche', 10, 10);
@@ -460,16 +4448,43 @@ function generateDiscrepancyReport() {
   doc.setFontSize(16);
   doc.text('PROTOKOL NIEZGODNOSCI', 105, 40, { align: 'center' });
 
-  let y = 55;
+  // ===== PODTYTUŁ: Dostawca + lista plików =====
+  doc.setFontSize(10);
+  doc.setTextColor(0, 0, 0);
 
-  // ===== TABELA Z OBRAMOWANIEM =====
+  const suppliers = [...new Set(
+    (sourceFiles || [])
+      .map(d => String(d.supplier || '').trim())
+      .filter(Boolean)
+  )];
+  const supplierText = suppliers.length ? suppliers.join(', ') : '-';
+
+  let y = 46;
+
+  doc.text(`Dostawca: ${pdfSafe(supplierText)}`, 10, y);
+  y += 5;
+
+  if (Array.isArray(sourceFiles) && sourceFiles.length > 0) {
+    doc.text(`Pliki: ${pdfSafe(sourceFiles[0].name || '-')}`, 10, y);
+    y += 5;
+    for (let i = 1; i < sourceFiles.length; i++) {
+      doc.text(`       ${pdfSafe(sourceFiles[i].name || '-')}`, 10, y);
+      y += 5;
+    }
+  } else {
+    doc.text(`Pliki: (brak)`, 10, y);
+    y += 5;
+  }
+
+  y += 6;
+
+  // ===== TABELA 1 (OGÓLNA) =====
   const rowH = 6;
   const right = 200;
   const pageTopY = 20;
 
-  // LP | EAN13 | Nazwa | Brak | Nadw.
-  const colX = [10, 20, 60, 160, 185];
-  const headers = ['LP', 'EAN13', 'Nazwa', 'Brak', 'Nadw.'];
+  const colX = [10, 16, 38, 170, 180, 190];
+  const headers = ['LP', 'EAN13', 'Nazwa', 'Brak', 'Nadw.', 'Uszk.'];
 
   function colW(i) {
     return (i < colX.length - 1) ? (colX[i + 1] - colX[i]) : (right - colX[i]);
@@ -477,7 +4492,7 @@ function generateDiscrepancyReport() {
 
   function drawHeader() {
     doc.setFontSize(8);
-    doc.setLineWidth(0.35); // ~1pt
+    doc.setLineWidth(0.35);
     doc.setTextColor(0, 0, 0);
 
     const top = y - 4;
@@ -500,118 +4515,375 @@ function generateDiscrepancyReport() {
       const x = colX[i];
       const w = colW(i);
       doc.rect(x, top, w, rowH);
-
-      // ostatnia kolumna wyrównana do prawej
-      if (i === colX.length - 1) {
-        doc.text(String(cells[i] ?? ''), x + w - 1, y, { align: 'right' });
-      } else {
-        doc.text(String(cells[i] ?? ''), x + 1, y);
-      }
+      doc.text(String(cells[i] ?? ''), x + 1, y);
     }
     y += rowH;
   }
 
+  const diffs = products.filter(p => (p.zeskanowane !== p.ilosc) || (Number(p.damageQty || 0) > 0));
+
   drawHeader();
 
   let lp = 1;
-  const diffs = products.filter(p => p.zeskanowane !== p.ilosc);
   for (const p of diffs) {
     if (y > 280) { doc.addPage(); y = pageTopY; drawHeader(); }
 
     const brak = Math.max(0, p.ilosc - p.zeskanowane);
     const nad = Math.max(0, p.zeskanowane - p.ilosc);
-    const nazwa = (p.nazwa || '').replace(/[^ -~]/g, '').substring(0, 60);
+    const nazwa = pdfSafe(p.nazwa).substring(0, 60);
 
-    drawRow([
-      lp++,
-      p.kod,
-      nazwa,
-      String(brak),
-      String(nad)
-    ]);
+    const dmgQty = Number(p.damageQty || 0);
+    const dmgCell = dmgQty > 0 ? String(dmgQty) : '';
+
+    drawRow([ lp++, p.kod, nazwa, String(brak), String(nad), dmgCell ]);
   }
 
-  doc.save(`Protokol_niezgodnosci_${timeStr.replace(/:/g,'')}${dateStr.replace(/\./g,'')}_Blumena.pdf`);
-}
+  // ======= WIELE DOKUMENTÓW: osobne tabele per dokument =======
+  if (Array.isArray(sourceFiles) && sourceFiles.length > 1) {
+    for (const d of sourceFiles) {
+      const rows = [];
+      let lpDoc = 1;
 
-function generateCheckReport() {
-  const { jsPDF } = window.jspdf || {};
-  if (!jsPDF) { alert('Brak biblioteki jsPDF'); return; }
-  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+      for (let idx = 0; idx < products.length; idx++) {
+        const p = products[idx];
+        const exp = Number(p.docExpected?.[d.id] || 0);
+        if (exp <= 0) continue;
 
-  doc.setFontSize(10);
-  doc.text('Bricomarche', 10, 10);
-  doc.text('Blumena sp. z o.o.', 10, 15);
-  doc.text('Aleje Solidarnosci 47', 10, 20);
-  doc.text('61-696 Poznan', 10, 25);
+        const { scannedByDoc } = allocateScannedToDocs(p);
+        const scn = Number(scannedByDoc?.[d.id] || 0);
 
-  const now = new Date();
-  const dateStr = now.toLocaleDateString();
-  const timeStr = now.toLocaleTimeString();
-  doc.text(`Poznan, ${dateStr} ${timeStr}`, 200, 15, { align: 'right' });
+        const brak = Math.max(0, exp - scn);
+        const nad = Math.max(0, scn - exp);
 
-  doc.setFontSize(16);
-  doc.text('RAPORT SPRAWDZANIA DOSTAWY', 105, 40, { align: 'center' });
+        const dmgQty = Number(p.damageQty || 0);
+        const hasDiff = (brak > 0 || nad > 0);
+        const hasDamage = dmgQty > 0;
 
-  let y = 50;
-  doc.setFontSize(10);
-  if (scanStartTime && lastScanTime) {
-    const totalSec = Math.round((lastScanTime - scanStartTime) / 1000);
-    doc.text(`Czas rozpoczecia: ${scanStartTime.toLocaleString()}`, 10, y); y += 5;
-    doc.text(`Czas zakonczenia: ${lastScanTime.toLocaleString()}`, 10, y); y += 5;
-    doc.text(`Laczny czas sprawdzania: ${totalSec} s`, 10, y); y += 10;
-  } else {
-    doc.text('Czas sprawdzania: nie rozpoczeco', 10, y); y += 10;
-  }
+        if (!hasDiff && !hasDamage) continue;
 
-  // ===== TABELA (8pt) + OBRAMOWANIE (~1pt) + B(s) ZAWSZE =====
-  const pageTopY = 20;
-  const rowH = 6;
-  const right = 200;
+        rows.push({
+          kod: p.kod,
+          nazwa: pdfSafe(p.nazwa).substring(0, 60),
+          brak,
+          nad,
+          dmg: hasDamage ? String(dmgQty) : ''
+        });
+      }
 
-  // LP | EAN13 | Alt | Nazwa | Skan | Brak | Nadw. | Czas | B(s)
-  const colX = [10, 18, 42, 62, 122, 138, 154, 168, 185];
-  const headers = ['LP', 'EAN13', 'Alt', 'Nazwa', 'Skan', 'Brak', 'Nadw.', 'Czas', 'B(s)'];
+      if (rows.length === 0) continue;
 
-  function colW(i) {
-    return (i < colX.length - 1) ? (colX[i + 1] - colX[i]) : (right - colX[i]);
-  }
+      if (y > 245) { doc.addPage(); y = pageTopY; }
 
-  function drawHeader() {
-    doc.setFontSize(8);
-    doc.setTextColor(0, 0, 0);
-    doc.setLineWidth(0.35); // ~1pt
+      y += 8;
+      doc.setFontSize(10);
+      doc.setTextColor(0, 0, 0);
 
-    const top = y - 4;
-    for (let i = 0; i < colX.length; i++) {
-      const x = colX[i];
-      const w = colW(i);
-      doc.rect(x, top, w, rowH);
-      doc.text(headers[i], x + 1, y);
+      const sup   = pdfSafe(d.supplier || '');
+      const docNo = pdfSafe(d.docNo || '');
+      const file  = pdfSafe(d.name || '');
+
+      doc.text(`Dostawca: ${sup || '-'}  Dokument: ${docNo || '-'}`, 105, y, { align:'center' });
+      y += 5;
+      doc.text(`Plik: ${file || '-'}`, 105, y, { align:'center' });
+      y += 7;
+
+      doc.setFontSize(8);
+      doc.setLineWidth(0.35);
+
+      const top = y - 4;
+      for (let i = 0; i < colX.length; i++) {
+        doc.rect(colX[i], top, colW(i), rowH);
+        doc.text(headers[i], colX[i] + 1, y);
+      }
+      y += rowH;
+
+      for (const r of rows) {
+        if (y > 280) { doc.addPage(); y = pageTopY; }
+
+        const topR = y - 4;
+        for (let i = 0; i < colX.length; i++) doc.rect(colX[i], topR, colW(i), rowH);
+
+        doc.text(String(lpDoc++), colX[0] + 1, y);
+        doc.text(String(r.kod),   colX[1] + 1, y);
+        doc.text(String(r.nazwa), colX[2] + 1, y);
+        doc.text(String(r.brak),  colX[3] + 1, y);
+        doc.text(String(r.nad),   colX[4] + 1, y);
+        doc.text(String(r.dmg),   colX[5] + 1, y);
+
+        y += rowH;
+      }
     }
-    y += rowH;
   }
 
-  function drawRow(cells, timeRed) {
+  // ===== USZKODZENIA =====
+  const damages = products
+    .map((p, idx) => ({ idx, p, qty: Number(p.damageQty || 0), desc: String(p.damageDesc || '').trim() }))
+    .filter(x => x.qty > 0);
+
+  if (damages.length > 0) {
+    if (y > 250) { doc.addPage(); y = pageTopY; }
+
+    y += 6;
+    doc.setFontSize(11);
+    doc.setTextColor(0,0,0);
+    doc.text('USZKODZENIA', 10, y);
+    y += 6;
+
+    const colX2 = [10, 16, 38, 112, 190];
+    const right2 = 200;
+    const headers2 = ['LP', 'EAN13', 'Nazwa','Opis', 'Ilosc'];
+
+    function colW2(i) {
+      return (i < colX2.length - 1) ? (colX2[i + 1] - colX2[i]) : (right2 - colX2[i]);
+    }
+
     doc.setFontSize(8);
     doc.setLineWidth(0.35);
 
+    const headerTop = y - 4;
+    for (let i = 0; i < colX2.length; i++) {
+      doc.rect(colX2[i], headerTop, colW2(i), rowH);
+      doc.text(headers2[i], colX2[i] + 1, y);
+    }
+    y += rowH;
+
+    const lineH = 4;
+
+    for (const d of damages) {
+      if (y > 270) { doc.addPage(); y = pageTopY; }
+
+      const lpTxt = String(d.idx + 1);
+      const kodTxt = String(d.p.kod || '');
+      const nazwaTxt = pdfSafe(d.p.nazwa).substring(0, 40);
+      const qtyTxt = String(d.qty);
+
+      const descW = colW2(3) - 2;
+      const descLines = doc.splitTextToSize(pdfSafe(d.desc), descW);
+
+      const dynH = Math.max(rowH, (descLines.length * lineH) + 2);
+      const top = y - 4;
+
+      for (let i = 0; i < colX2.length; i++) doc.rect(colX2[i], top, colW2(i), dynH);
+
+      doc.setFontSize(8);
+      doc.setTextColor(0,0,0);
+      doc.text(lpTxt,    colX2[0] + 1, y);
+      doc.text(kodTxt,   colX2[1] + 1, y);
+      doc.text(nazwaTxt, colX2[2] + 1, y);
+      doc.text(descLines, colX2[3] + 1, y);
+      doc.text(qtyTxt, colX2[4] + colW2(4) - 1, y, { align:'right' });
+
+      y += dynH;
+    }
+  }
+
+  // ===== ZAŁĄCZNIKI ZDJĘCIOWE =====
+  const attachments = [];
+  products.forEach((p, idx) => {
+    const photos = Array.isArray(p.damagePhotos) ? p.damagePhotos : [];
+    photos.forEach((ph) => {
+      attachments.push({ idx, kod: p.kod, nazwa: p.nazwa, dataUrl: ph.dataUrl });
+    });
+  });
+
+  if (attachments.length > 0) {
+    let attNo = 1;
+    for (const a of attachments) {
+      doc.addPage();
+      doc.setFontSize(11);
+      doc.setTextColor(0, 0, 0);
+
+      const lpPos = a.idx + 1;
+      const title = `Photo nr ${attNo} – pozycja ${lpPos} – ${a.kod} – ${pdfSafe(a.nazwa).substring(0, 60)}`;
+      doc.text(title, 10, 15);
+
+      const props = doc.getImageProperties(a.dataUrl);
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+
+      const margin = 10;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - 30;
+
+      const imgW = props.width || 1;
+      const imgH = props.height || 1;
+
+      const scale = Math.min(maxW / imgW, maxH / imgH);
+      const drawW = imgW * scale;
+      const drawH = imgH * scale;
+
+      const x = (pageW - drawW) / 2;
+      const yImg = 22;
+
+      doc.addImage(a.dataUrl, 'JPEG', x, yImg, drawW, drawH);
+      attNo++;
+    }
+  }
+}
+
+// ===== PDF GENERATORY =====
+
+
+
+
+function focusScan() {
+  const el = document.getElementById('barcodeInput');
+  if (!el) return;
+  setTimeout(() => {
+    try { el.focus(); } catch(e) {}
+  }, 50);
+}
+function formatDuration(sec) {
+  sec = Math.max(0, Math.floor(Number(sec || 0)));
+
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+
+  // 0-59s -> "59s"
+  if (h === 0 && m === 0) return `${s}s`;
+
+  // 1m+ -> "2m 3s"
+  if (h === 0) return `${m}m ${s}s`;
+
+  // 1h+ -> "1h 10m 10s"
+  return `${h}h ${m}m ${s}s`;
+}
+function buildMultiCheckPdfName(){
+  const now = new Date();
+  const { ddmmYY, hhmm } = format_ddmmyy_hhmm(now);
+  return `SPR_WIELE_${ddmmYY}_${hhmm}_Blumena.pdf`;
+}
+
+function getDocById(docId){
+  return (sourceFiles || []).find(d => d.id === docId) || null;
+}
+
+function formatDateTimePL(d){
+  if (!d) return '--';
+  const dd = String(d.getDate()).padStart(2,'0');
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  const yyyy = String(d.getFullYear());
+  const hh = String(d.getHours()).padStart(2,'0');
+  const mi = String(d.getMinutes()).padStart(2,'0');
+  const ss = String(d.getSeconds()).padStart(2,'0');
+  return `${dd}.${mm}.${yyyy}, ${hh}:${mi}:${ss}`;
+}
+function renderCheckReportSection(pdf, docId, { startOnNewPage = true } = {}) {
+  const docObj = getDocById(docId);
+
+  if (startOnNewPage) pdf.addPage();
+
+  // ✅ start strony tego dokumentu (po ewentualnym addPage)
+  const startPage = pdf.getNumberOfPages();
+
+  // produkty tylko z tej FV (oczekiwane lub zeskanowane)
+  const list = (products || []).filter(p => {
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    const scn = Number(p?.docScanned?.[docId] || 0);
+    return (exp > 0 || scn > 0);
+  });
+
+  // log tylko dla tej FV – POSORTOWANY po czasie
+  const docLogSorted = (scanLog || [])
+    .filter(l => l && l.docId === docId && l.time)
+    .slice()
+    .sort((a,b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+
+  const startT = docLogSorted.length ? new Date(docLogSorted[0].time) : null;
+  const endT   = docLogSorted.length ? new Date(docLogSorted[docLogSorted.length - 1].time) : null;
+  const totalSec = (startT && endT) ? Math.max(0, Math.round((endT - startT) / 1000)) : 0;
+
+  // ====== Nagłówek ======
+  pdf.setFontSize(10);
+  pdf.text('Bricomarche', 10, 10);
+  pdf.text('Blumena sp. z o.o.', 10, 15);
+  pdf.text('Aleje Solidarnosci 47', 10, 20);
+  pdf.text('61-696 Poznan', 10, 25);
+
+  const now = new Date();
+  pdf.text(`Poznan, ${now.toLocaleDateString()} ${now.toLocaleTimeString()}`, 200, 15, { align:'right' });
+
+  pdf.setFontSize(16);
+  pdf.text('RAPORT SPRAWDZANIA DOSTAWY', 105, 40, { align:'center' });
+
+  // ====== Dane dokumentu ======
+  let y = 50;
+  pdf.setFontSize(10);
+  pdf.setTextColor(0,0,0);
+
+  pdf.setFont('helvetica', 'bold');
+
+  const supTxt = pdfSafe(docObj?.supplier || '-');
+  const st = getDocConformity(docId);
+
+  const supLine = `Dostawca: ${supTxt}  `;
+  pdf.setTextColor(0,0,0);
+  pdf.text(supLine, 10, y);
+
+  const xStatus = 10 + pdf.getTextWidth(supLine);
+  pdf.setTextColor(st.color[0], st.color[1], st.color[2]);
+  pdf.text(st.text, xStatus, y);
+
+  pdf.setTextColor(0,0,0);
+  y += 5;
+
+  const docNoTxt = pdfSafe(docObj?.docNo || '-');
+  const others = getOtherDocNos(docId);
+  const othersTxt = (others.length > 0)
+    ? ` (pozostale dok. dostawy: ${pdfSafe(others.join(', '))})`
+    : '';
+
+  const docLineFull = `Dokument: ${docNoTxt}${othersTxt}`;
+  const docLines = pdf.splitTextToSize(docLineFull, 190);
+  docLines.forEach(line => { pdf.text(line, 10, y); y += 5; });
+
+  const fileLine = `Plik: ${pdfSafe(docObj?.name || '-')}`;
+  const fileLines = pdf.splitTextToSize(fileLine, 190);
+  fileLines.forEach(line => { pdf.text(line, 10, y); y += 5; });
+
+  y += 3;
+
+  pdf.setFont('helvetica', 'normal');
+
+  if (startT && endT) {
+    pdf.text(`Czas rozpoczecia: ${formatDateTimePL(startT)}`, 10, y); y += 5;
+    pdf.text(`Czas zakonczenia: ${formatDateTimePL(endT)}`, 10, y); y += 5;
+    pdf.text(`Laczny czas sprawdzania: ${formatDuration(totalSec)}`, 10, y); y += 10;
+  } else {
+    pdf.text('Czas sprawdzania: nie rozpoczeto', 10, y); y += 10;
+  }
+
+  // jeśli brak pozycji dla tej FV
+  if (!list.length) {
+    pdf.setFontSize(10);
+    pdf.text('Brak pozycji do pokazania dla tego dokumentu.', 10, y);
+
+    // ✅ end strony tego dokumentu (tu raczej 1)
+    const endPage = pdf.getNumberOfPages();
+    return { startPage, endPage };
+  }
+
+  // ====== Tabela ======
+  const pageTopY = 20;
+  const rowH = 6;
+  const lineH = 4;
+  const right = 200;
+
+  const colX = [10, 16, 38, 62, 135, 145, 155, 165, 175, 190];
+  const headers = ['LP', 'EAN13', 'Alt', 'Nazwa', 'Skan', 'Brak', 'Nadw.', 'Uszk.', 'Czas', 'B(s)'];
+
+  function colW(i){ return (i < colX.length - 1) ? (colX[i+1]-colX[i]) : (right-colX[i]); }
+
+  function drawHeader(){
+    pdf.setFontSize(8);
+    pdf.setTextColor(0,0,0);
+    pdf.setLineWidth(0.35);
+
     const top = y - 4;
-    for (let i = 0; i < colX.length; i++) {
-      const x = colX[i];
-      const w = colW(i);
-      doc.rect(x, top, w, rowH);
-
-      // Kolor CZASU na czerwono, gdy B(s) > 120
-      if (i === 7 && timeRed) doc.setTextColor(255, 0, 0);
-      else doc.setTextColor(0, 0, 0);
-
-      // B(s) wyrównaj do prawej
-      if (i === 8) {
-        doc.text(String(cells[i] ?? ''), x + w - 1, y, { align: 'right' });
-      } else {
-        doc.text(String(cells[i] ?? ''), x + 1, y);
-      }
+    for (let i=0;i<colX.length;i++){
+      pdf.rect(colX[i], top, colW(i), rowH);
+      pdf.text(headers[i], colX[i] + 1, y);
     }
     y += rowH;
   }
@@ -619,53 +4891,402 @@ function generateCheckReport() {
   drawHeader();
 
   let lp = 1;
-  for (const p of products) {
-    if (y > 280) { doc.addPage(); y = pageTopY; drawHeader(); }
 
-    const brak = Math.max(0, p.ilosc - p.zeskanowane);
-    const nad = Math.max(0, p.zeskanowane - p.ilosc);
-    const nazwa = (p.nazwa || '').replace(/[^ -~]/g, '').substring(0, 40);
+  for (const p of list){
+    if (y > 280){
+      pdf.addPage();
+      y = pageTopY;
+      drawHeader();
+    }
 
-    const alt = (Array.isArray(p.altCodes) && p.altCodes.length)
-      ? p.altCodes.join(', ').substring(0, 18)
-      : '';
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    const scn = Number(p?.docScanned?.[docId] || 0);
 
-    const logsForProduct = scanLog.filter(l => l.productKod === p.kod);
-    const last = logsForProduct[logsForProduct.length - 1];
+    const brak = Math.max(0, exp - scn);
+    const nad  = Math.max(0, scn - exp);
+    const nazwa = pdfSafe(p?.nazwa || '').substring(0, 60);
 
-    const timeS = last ? last.time.toLocaleTimeString() : '--';
+    const alt = (Array.isArray(p.altCodes) && p.altCodes.length) ? p.altCodes.join(', ') : '';
 
-    // B(s) = przerwa globalna miedzy operacjami
+    const logsForProduct = docLogSorted.filter(l => l.productKod === p.kod);
+    const last = logsForProduct.length ? logsForProduct[logsForProduct.length - 1] : null;
+
+    const timeS = last ? new Date(last.time).toLocaleTimeString() : '--';
+
     let gapSec = 0;
-    if (scanLog.length > 1 && last) {
-      const idxLog = scanLog.findIndex(l => l === last);
+    let timeRed = false;
+
+    if (last && docLogSorted.length > 1) {
+      const idxLog = docLogSorted.findIndex(x => x === last);
       if (idxLog > 0) {
-        const prev = scanLog[idxLog - 1];
-        gapSec = Math.round((last.time - prev.time) / 1000);
+        const prev = docLogSorted[idxLog - 1];
+        gapSec = Math.round((new Date(last.time) - new Date(prev.time)) / 1000);
+        timeRed = gapSec > 60;
       }
     }
 
     const gapCell = last ? String(gapSec) : '';
-    const timeRed = gapSec > 120;
 
-    drawRow([
-      lp++,
-      p.kod,
-      alt,
-      nazwa,
-      String(p.zeskanowane),
-      String(brak),
-      String(nad),
-      timeS,
-      gapCell
-    ], timeRed);
+    const dmgQty = Number(p.damageQty || 0);
+    const dmgCell = dmgQty > 0 ? String(dmgQty) : '';
+
+    const altW = colW(2) - 2;
+    const altLines = pdf.splitTextToSize(alt, altW);
+    const dynH = Math.max(rowH, (altLines.length * lineH) + 2);
+    const top = y - 4;
+
+    for (let i=0;i<colX.length;i++){
+      pdf.rect(colX[i], top, colW(i), dynH);
+    }
+
+    pdf.setFontSize(8);
+    pdf.setTextColor(0,0,0);
+
+    pdf.text(String(lp++), colX[0] + 1, y);
+    pdf.text(String(p.kod || ''), colX[1] + 1, y);
+    pdf.text(altLines, colX[2] + 1, y);
+    pdf.text(String(nazwa), colX[3] + 1, y);
+
+    pdf.text(String(scn), colX[4] + 1, y);
+    pdf.text(String(brak), colX[5] + 1, y);
+    pdf.text(String(nad), colX[6] + 1, y);
+    pdf.text(String(dmgCell), colX[7] + 1, y);
+
+    pdf.setTextColor(0,0,0);
+    pdf.text(String(timeS), colX[8] + 1, y);
+
+    pdf.setTextColor(timeRed ? 220 : 0, 0, 0);
+    pdf.text(String(gapCell), colX[9] + 1, y);
+
+    pdf.setTextColor(0,0,0);
+    y += dynH;
   }
 
-  doc.setTextColor(0, 0, 0);
-  doc.save(`Raport_sprawdzania_${timeStr.replace(/:/g,'')}${dateStr.replace(/\./g,'')}_Blumena.pdf`);
+  // ✅ end strony tego dokumentu (po ewentualnych addPage w tabeli)
+  const endPage = pdf.getNumberOfPages();
+  return { startPage, endPage };
 }
 
-// start focus
+function unique(arr){
+  return [...new Set(arr.filter(Boolean))];
+}
+
+function getOtherDocNos(currentDocId){
+  const cur = getDocById(currentDocId);
+  const curNo = cur?.docNo || '';
+  const others = unique((sourceFiles || [])
+    .map(d => d?.docNo)
+    .filter(no => no && no !== curNo)
+  );
+  return others;
+}
+
+// ZGODNA = brak różnic (brak=0, nad=0) + ewentualnie brak uszkodzeń
+function getDocConformity(docId){
+  // globalne skany „poza dokumentami” zawsze czynią dostawę niezgodną
+  const globalExtra = computeNoDocExtras();
+  let mismatch = globalExtra.extraPos > 0;
+
+  const list = (products || []).filter(p => {
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    const scn = Number(p?.docScanned?.[docId] || 0);
+    return (exp > 0 || scn > 0);
+  });
+
+  for (const p of list){
+    const exp = Number(p?.docExpected?.[docId] || 0);
+    const scn = Number(p?.docScanned?.[docId] || 0);
+    if (exp !== scn) { mismatch = true; break; }
+
+    // jeśli uszkodzenia traktujesz jako niezgodność:
+    const dmg = Number(p?.damageQty || 0);
+    if (dmg > 0) { mismatch = true; break; }
+  }
+
+  if (mismatch){
+    return { text: 'DOSTAWA NIEZGODNA - PROTOKOL', color: [220, 0, 0] };
+  }
+  return { text: 'DOSTAWA ZGODNA', color: [0, 150, 0] };
+}
+
+function generateCheckReportWithProtocol() {
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) { alert('Brak biblioteki jsPDF'); return; }
+
+  if (!Array.isArray(sourceFiles) || sourceFiles.length === 0) {
+    alert('Brak dokumentów.');
+    return;
+  }
+
+  const pdf = new jsPDF({ orientation:'p', unit:'mm', format:'a4' });
+
+  const docRanges = [];
+  const docsCount = sourceFiles.length;
+
+  const renderAndCapture = (docId, startOnNewPage) => {
+    const before = pdf.getNumberOfPages();
+    renderCheckReportSection(pdf, docId, { startOnNewPage });
+    const after = pdf.getNumberOfPages();
+    const startPage = startOnNewPage ? (before + 1) : before;
+    docRanges.push({ docId, startPage, endPage: after });
+  };
+
+  // Raport sprawdzania (jak dotąd)
+  renderAndCapture(sourceFiles[0].id, false);
+  for (let i = 1; i < sourceFiles.length; i++) renderAndCapture(sourceFiles[i].id, true);
+
+  // Protokół — tylko jeśli nie byłby pusty
+  const protocolNeeded = shouldGenerateDiscrepancyProtocol();
+  if (protocolNeeded) {
+    renderDiscrepancyProtocol(pdf, { startOnNewPage: true });
+  }
+
+  applyPageNumbering(pdf, { docRanges, docsCount });
+
+  // Nazwa pliku: jeśli protokołu nie ma, zapisuj jak zwykły SPR (żeby nie myliło)
+  pdf.save(buildPdfFileName(protocolNeeded ? 'SPRPROT' : 'SPR'));
+}
+
+
+function generateCheckReport() {
+  const { jsPDF } = window.jspdf || {};
+  if (!jsPDF) { alert('Brak biblioteki jsPDF'); return; }
+
+  if (!Array.isArray(sourceFiles) || sourceFiles.length === 0) {
+    alert('Brak dokumentów.');
+    return;
+  }
+
+  const pdf = new jsPDF({ orientation:'p', unit:'mm', format:'a4' });
+
+  const docRanges = [];
+  const docsCount = sourceFiles.length;
+
+  const renderAndCapture = (docId, startOnNewPage) => {
+    const before = pdf.getNumberOfPages();
+    renderCheckReportSection(pdf, docId, { startOnNewPage });
+    const after = pdf.getNumberOfPages();
+    const startPage = startOnNewPage ? (before + 1) : before;
+    docRanges.push({ docId, startPage, endPage: after });
+  };
+
+  // 1. sekcja na stronie 1
+  renderAndCapture(sourceFiles[0].id, false);
+
+  // kolejne FV od nowej strony
+  for (let i = 1; i < sourceFiles.length; i++) {
+    renderAndCapture(sourceFiles[i].id, true);
+  }
+
+  applyPageNumbering(pdf, { docRanges, docsCount });
+
+  pdf.save(buildPdfFileName('SPR'));
+}
+
+
+function toggleRecentScans() {
+  const wrap = document.getElementById('recentScansWrap');
+  const btn = document.getElementById('recentToggleBtn');
+  if (!wrap || !btn) return;
+
+  const isOpen = wrap.style.display !== 'none';
+  wrap.style.display = isOpen ? 'none' : 'block';
+  btn.innerHTML = (isOpen ? '▶' : '▼') + ' OSTATNIE SKANY (3)';
+
+  if (!isOpen) {
+    renderRecentScans(3);
+  }
+}
+
+function getScanCodeFromLog(l) {
+  return l.productKod || l.code || l.inputCode || '';
+}
+
+function getDeltaFromLog(l) {
+  // jeśli czegoś nie ma, domyślnie pokaż 1 (bo typowy skan)
+  if (typeof l.delta === 'number') return l.delta;
+  return 1;
+}
+
+function getProductByCode(code) {
+  if (!code) return null;
+  return products.find(p => p.kod === code || (Array.isArray(p.altCodes) && p.altCodes.includes(code))) || null;
+}
+
+function renderRecentScans(limit = 3) {
+  const body = document.getElementById('recentScansBody');
+  if (!body) return;
+
+  body.innerHTML = '';
+
+  const list = Array.isArray(scanLog) ? scanLog.slice().reverse() : [];
+  const top = list.slice(0, limit);
+
+  if (top.length === 0) {
+    body.innerHTML = `<tr><td colspan="5" style="border:1px solid #ccc; padding:6px; text-align:center;">Brak skanów</td></tr>`;
+    return;
+  }
+
+  top.forEach(l => {
+    const code = getScanCodeFromLog(l);
+    const p = getProductByCode(code);
+    const t = formatScanTime(l.time);
+    const name = p ? (p.nazwa || '') : (l.unknown ? '(nieznany)' : '');
+    const docQty = p ? p.ilosc : '';
+    const delta = getDeltaFromLog(l);
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="border:1px solid #ccc; padding:4px;">${t}</td>
+      <td style="border:1px solid #ccc; padding:4px;">${code}</td>
+      <td style="border:1px solid #ccc; padding:4px;">${name}</td>
+      <td style="border:1px solid #ccc; padding:4px; text-align:center;">${docQty}</td>
+      <td style="border:1px solid #ccc; padding:4px; text-align:center;">${delta}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+function openAllScansModal() {
+  renderAllScans();
+  const m = document.getElementById('allScansModal');
+  if (m) m.style.display = 'block';
+}
+
+function closeAllScansModal() {
+  const m = document.getElementById('allScansModal');
+  if (m) m.style.display = 'none';
+  focusScan();
+}
+
+function renderAllScans() {
+  const body = document.getElementById('allScansBody');
+  if (!body) return;
+
+  body.innerHTML = '';
+
+  const list = Array.isArray(scanLog) ? scanLog.slice().reverse() : [];
+  if (list.length === 0) {
+    body.innerHTML = `<tr><td colspan="5" style="border:1px solid #ccc; padding:6px; text-align:center;">Brak skanów</td></tr>`;
+    return;
+  }
+
+  list.forEach(l => {
+    const code = getScanCodeFromLog(l);
+    const p = getProductByCode(code);
+    const t = formatScanTime(l.time);
+    const name = p ? (p.nazwa || '') : (l.unknown ? '(nieznany)' : '');
+    const docQty = p ? p.ilosc : '';
+    const delta = getDeltaFromLog(l);
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="border:1px solid #ccc; padding:4px;">${t}</td>
+      <td style="border:1px solid #ccc; padding:4px;">${code}</td>
+      <td style="border:1px solid #ccc; padding:4px;">${name}</td>
+      <td style="border:1px solid #ccc; padding:4px; text-align:center;">${docQty}</td>
+      <td style="border:1px solid #ccc; padding:4px; text-align:center;">${delta}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+// start
+restoreState();
+renderDocsInfo();
+updateFilePickerStatus();
 focusScan();
-</script></body>
+
+
+</script>
+<!-- MODAL POTWIERDZENIA WYCZYSZCZENIA -->
+<div id="clearConfirmModal">
+  <div class="modalBox">
+    <div class="modalHeader">
+      <h3>🗑️ Potwierdź nową dostawę</h3>
+      <button class="closeBtn" onclick="closeClearConfirm()">X</button>
+    </div>
+
+    <div style="font-size:14px; margin:8px 0;">
+      Aby wyczyścić dokumenty, listę i skany wpisz kod:
+      <div style="font-size:28px; font-weight:bold; letter-spacing:4px; margin-top:6px;"
+           id="clearConfirmCode">0000</div>
+    </div>
+
+    <input type="text" id="clearConfirmInput" readonly
+           style="font-size:22px; text-align:center; letter-spacing:4px;"
+           inputmode="numeric" autocomplete="off">
+
+    <div class="keypad" style="margin-top:10px;">
+      <button type="button" onclick="pressClearKey('1')">1</button>
+      <button type="button" onclick="pressClearKey('2')">2</button>
+      <button type="button" onclick="pressClearKey('3')">3</button>
+      <button type="button" onclick="pressClearKey('4')">4</button>
+      <button type="button" onclick="pressClearKey('5')">5</button>
+      <button type="button" onclick="pressClearKey('6')">6</button>
+      <button type="button" onclick="pressClearKey('7')">7</button>
+      <button type="button" onclick="pressClearKey('8')">8</button>
+      <button type="button" onclick="pressClearKey('9')">9</button>
+      <button type="button" onclick="pressClearKey('0')">0</button>
+      <button type="button" onclick="backClearKey()">⌫</button>
+      <button type="button" onclick="clearClearInput()">C</button>
+
+      <button type="button" class="plus span3"
+              style="background:#dc3545; border-color:#bd2130;"
+              onclick="confirmClearDelivery()">
+        Potwierdź i wyczyść
+      </button>
+    </div>
+
+    <button type="button" class="miniBtn" style="margin-top:10px; background:#6c757d;"
+            onclick="closeClearConfirm()">Anuluj</button>
+  </div>
+</div>
+<!-- MODAL POTWIERDZENIA USUNIĘCIA PLIKU -->
+<div id="removeDocConfirmModal">
+  <div class="modalBox">
+    <div class="modalHeader">
+      <h3 id="removeDocConfirmTitle">🗑️ Potwierdź usunięcie pliku</h3>
+      <button class="closeBtn" onclick="closeRemoveDocConfirm()">X</button>
+    </div>
+
+    <div id="removeDocConfirmMsg" style="font-size:14px; margin:8px 0;">
+      Aby usunąć plik wpisz kod:
+    </div>
+
+    <div style="font-size:28px; font-weight:bold; letter-spacing:4px; margin-top:6px;"
+         id="removeDocConfirmCode">0000</div>
+
+    <input type="text" id="removeDocConfirmInput" readonly
+           style="font-size:22px; text-align:center; letter-spacing:4px;"
+           inputmode="numeric" autocomplete="off">
+
+    <div class="keypad" style="margin-top:10px;">
+      <button type="button" onclick="pressRemoveDocKey('1')">1</button>
+      <button type="button" onclick="pressRemoveDocKey('2')">2</button>
+      <button type="button" onclick="pressRemoveDocKey('3')">3</button>
+      <button type="button" onclick="pressRemoveDocKey('4')">4</button>
+      <button type="button" onclick="pressRemoveDocKey('5')">5</button>
+      <button type="button" onclick="pressRemoveDocKey('6')">6</button>
+      <button type="button" onclick="pressRemoveDocKey('7')">7</button>
+      <button type="button" onclick="pressRemoveDocKey('8')">8</button>
+      <button type="button" onclick="pressRemoveDocKey('9')">9</button>
+      <button type="button" onclick="pressRemoveDocKey('0')">0</button>
+      <button type="button" onclick="backRemoveDocKey()">⌫</button>
+      <button type="button" onclick="clearRemoveDocInput()">C</button>
+
+      <button type="button" class="plus span3"
+              style="background:#dc3545; border-color:#bd2130;"
+              onclick="confirmRemoveDoc()">
+        Potwierdź usunięcie
+      </button>
+    </div>
+
+    <button type="button" class="miniBtn" style="margin-top:10px; background:#6c757d;"
+            onclick="closeRemoveDocConfirm()">Anuluj</button>
+  </div>
+</div>
+
+</body>
 </html>
+>
