@@ -299,28 +299,21 @@ td.photoCell.photoHas:active {
   gap:8px;                 /* działa w nowych przeglądarkach */
   flex-wrap:nowrap;
 }
-.topActions .mailMiniBtn + .mailMiniBtn{
+.topActions .mailMiniBtn{
   margin-left:8px;
 }
 
 /* małe maile */
 .mailMiniBtn{
-  width:auto !important;
-  height:38px;              /* taka sama jak Podsumuj */
-  padding:0 10px;           /* bez rozjeżdżania wysokości */
-  display:flex;
-  align-items:center;
-  justify-content:center;
-
-  font-size:14px;
-  border-radius:10px;
-  border:2px solid #0b5ed7;
-  background:#e7f1ff;
-  color:#0b5ed7;
-  font-weight:bold;
-  white-space:nowrap;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #bbb;
+  background: #fff;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
 }
-.mailMiniBtn:active{ transform:scale(0.98); }
+.mailMiniBtn:hover{ filter: brightness(0.97); }
 
 /* +1 */
 .scanBtn{
@@ -846,32 +839,14 @@ td.photoCell.photoHas:active {
   Podsumuj 📦
 </button>
 
-
   <div class="topActions">
-    <button
-      id="mailReportBtn"
-      type="button"
-      onclick="openSupportMail()"
-      class="mailMiniBtn"
-      title="Wyślij mail: Raport"
-    >
-      ✉️ Raport
-    </button>
+   <button id="mailBtn"
+        type="button"
+         class="mailMiniBtn"
+        title="Wyślij mail z podsumowaniem">✉️ Mail</button>
 
-    <button
-      id="mailProtocolBtn"
-      type="button"
-      onclick="openProtocolMail()"
-      class="mailMiniBtn"
-      title="Wyślij mail: Protokół"
-    >
-      ✉️ Protokół
-    </button>
-
-    
   </div>
 </div>
-
 
 
 
@@ -2034,28 +2009,63 @@ function generateDiscrepancyReport() {
  *     "local z localTotal (global z total // X dokumentów.)"
  *   a na stronach poza zakresem dokumentów (np. później protokół) zostawia "global z total".
  */
-function applyPageNumbering(pdf, { docRanges = null, docsCount = 0 } = {}) {
+/**
+ * Numeruje strony.
+ * - 1 dokument => "i z total"
+ * - wiele dokumentów => na stronach raportu per dokument:
+ *     "local z localTotal (global z total // X dokumentów.)"
+ * - strony protokołu (jeśli podany protocolRange):
+ *     "Prot. local z localTotal (global z total // X dokumentów.)"
+ */
+function applyPageNumbering(pdf, {
+  docRanges = null,
+  docsCount = 0,
+  protocolRange = null,          // { startPage, endPage }
+  protocolPrefix = 'Prot.'       // tekst przed lokalnym numerem
+} = {}) {
   const totalPages = pdf.getNumberOfPages();
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
 
-  const multi = Array.isArray(docRanges) && docRanges.length > 1 && docsCount > 1;
+  const hasDocRanges = Array.isArray(docRanges) && docRanges.length > 0;
+  const multiDocs = hasDocRanges && docRanges.length > 1 && docsCount > 1;
 
-  pdf.setFontSize(multi ? 8 : 9);
+  const hasProtocol =
+    protocolRange &&
+    Number(protocolRange.startPage || 0) >= 1 &&
+    Number(protocolRange.endPage || 0) >= Number(protocolRange.startPage || 0);
+
+  pdf.setFontSize(multiDocs ? 8 : 9);
   pdf.setTextColor(0, 0, 0);
 
   for (let i = 1; i <= totalPages; i++) {
     pdf.setPage(i);
 
+    // domyślnie globalnie
     let label = `${i} z ${totalPages}`;
 
-    if (multi) {
+    // 1) wielodokumentowy raport: lokalne numerowanie w obrębie dokumentu
+    if (multiDocs) {
       const r = docRanges.find(x => i >= x.startPage && i <= x.endPage);
       if (r) {
         const local = i - r.startPage + 1;
         const localTotal = r.endPage - r.startPage + 1;
 
         label = `${local} z ${localTotal} (${i} z ${totalPages} // ${docsCount} ${dokumentLabel(docsCount)}.)`;
+      } else if (hasProtocol && i >= protocolRange.startPage && i <= protocolRange.endPage) {
+        // 2) protokół: lokalne numerowanie protokołu + global
+        const local = i - protocolRange.startPage + 1;
+        const localTotal = protocolRange.endPage - protocolRange.startPage + 1;
+
+        label = `${protocolPrefix} ${local} z ${localTotal} (${i} z ${totalPages} // ${docsCount} ${dokumentLabel(docsCount)}.)`;
+      }
+    } else {
+      // 1 dokument (albo brak docRanges) – opcjonalnie numeruj protokół jako "Prot. x z y (i z total)"
+      if (hasProtocol && i >= protocolRange.startPage && i <= protocolRange.endPage) {
+        const local = i - protocolRange.startPage + 1;
+        const localTotal = protocolRange.endPage - protocolRange.startPage + 1;
+
+        label = `${protocolPrefix} ${local} z ${localTotal} (${i} z ${totalPages})`;
       }
     }
 
@@ -2941,7 +2951,7 @@ function makeDocId(fileName) {
 // ===== MAILTO (adres + temat + treść) =====
 const SUPPORT_EMAIL = 'pdv07941@mousquetaires.com'; // <-- wpisz docelowy adres
 
-function openSupportMail() {
+function openDeliveryMail() {
   const base = getReportBaseName();
 
   const now = new Date();
@@ -2981,10 +2991,10 @@ function openSupportMail() {
   window.location.href = mailto;
 }
 
-function openProtocolMail() {
-  // Na teraz to samo co Raport (docelowo zmienimy adres/tytuł/treść)
-  openSupportMail();
-}
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('mailBtn');
+  if (btn) btn.addEventListener('click', openDeliveryMail);
+});
 function renderTable() {
   const rows = (products || []).map((p, idx) => ({ p, idx }));
 
@@ -4306,11 +4316,11 @@ function closeDocument() {
 // ✅ Raport łączony (inteligentny opis + inny przycisk gdy dostawa zgodna)
 const protocolNeeded = shouldGenerateDiscrepancyProtocol();
 
-html += '<h4>Raport łączony</h4>';
+html += '<h4>Raport łączony:</h4>';
 
 if (!protocolNeeded) {
   html += `<div style="font-weight:bold; color:#28a745; margin-top:2px;">
-             Raport łączony — Dostawa zgodna
+             Dostawa zgodna
            </div>`;
   html += `<div style="margin:4px 0 10px 0; color:#444;">
              Wygeneruje tylko Raport bez protokołu
@@ -4326,17 +4336,7 @@ if (!protocolNeeded) {
 
 
 // ✅ Osobno (bez alertów przy dostawie zgodnej)
-if (!protocolNeeded) {
-  html += `<div style="margin-top:12px; font-weight:bold; color:#28a745;">
-             Generuj raporty osobno — Dostawa zgodna
-           </div>`;
-  html += `<div style="margin:4px 0 10px 0; color:#444;">
-             Wygeneruje tylko Raport bez protokołu
-           </div>`;
-  html += `<div style="margin:8px 0; display:flex; gap:8px; flex-direction:column;">
-             <button onclick="generateCheckReport()">Raport sprawdzania dostawy (PDF)</button>
-           </div>`;
-} else {
+if (protocolNeeded) {
   html += '<div style="margin-top:12px; font-weight:bold;">Generuj raporty osobno</div>';
   html += '<div style="margin:8px 0; display:flex; gap:8px; flex-direction:column;">';
   html += '<button onclick="generateDiscrepancyReport()">Protokół niezgodności (PDF)</button>';
@@ -4430,6 +4430,10 @@ function plToAscii(s) {
 function pdfSafe(s) {
   return plToAscii(s).replace(/[^\x20-\x7E]/g, ''); // zostawia drukowalne ASCII
 }
+function pdfSafeOneLine(s) {
+  return pdfSafe(String(s ?? '').replace(/\s+/g, ' ').trim());
+}
+
 
 function renderDiscrepancyProtocol(doc, { startOnNewPage = false } = {}) {
   if (startOnNewPage) doc.addPage();
@@ -4892,75 +4896,143 @@ function renderCheckReportSection(pdf, docId, { startOnNewPage = true } = {}) {
 
   let lp = 1;
 
-  for (const p of list){
-    if (y > 280){
-      pdf.addPage();
-      y = pageTopY;
-      drawHeader();
+ for (const p of list){
+  // --- komentarz (jeśli jest) przygotuj wcześniej, żeby pilnować podziału strony ---
+  const infoRaw = String(p?.infoComment || '').trim();
+  const hasInfo = infoRaw.length > 0;
+
+  // parametry tabeli (masz je wyżej w tej funkcji)
+  // const rowH = 6;
+  // const lineH = 4;
+  // const right = 200;
+  // const colX = [10, 16, 38, 62, 135, 145, 155, 165, 175, 190];
+
+  // pomocniczo: szerokość “scalonej” komórki na komentarz (od kolumny ALT do końca tabeli)
+  const mergedX = colX[2];
+  const mergedW = (right - mergedX) - 2;
+
+  let infoChunks = [];       // tablice linii tekstu, każda = jeden dodatkowy wiersz PDF
+  let infoTotalH = 0;        // suma wysokości wszystkich wierszy komentarza pod produktem
+
+  if (hasInfo) {
+    const infoText = `Komentarz: "${pdfSafeOneLine(infoRaw)}"`;
+    const infoLines = pdf.splitTextToSize(infoText, mergedW);
+
+    const MAX_LINES_PER_ROW = 5; // <- ile linii komentarza ma mieć jeden dodatkowy wiersz (zmień jak chcesz)
+    for (let i = 0; i < infoLines.length; i += MAX_LINES_PER_ROW) {
+      const chunk = infoLines.slice(i, i + MAX_LINES_PER_ROW);
+      infoChunks.push(chunk);
+
+      const h = Math.max(rowH, (chunk.length * lineH) + 2);
+      infoTotalH += h;
     }
-
-    const exp = Number(p?.docExpected?.[docId] || 0);
-    const scn = Number(p?.docScanned?.[docId] || 0);
-
-    const brak = Math.max(0, exp - scn);
-    const nad  = Math.max(0, scn - exp);
-    const nazwa = pdfSafe(p?.nazwa || '').substring(0, 60);
-
-    const alt = (Array.isArray(p.altCodes) && p.altCodes.length) ? p.altCodes.join(', ') : '';
-
-    const logsForProduct = docLogSorted.filter(l => l.productKod === p.kod);
-    const last = logsForProduct.length ? logsForProduct[logsForProduct.length - 1] : null;
-
-    const timeS = last ? new Date(last.time).toLocaleTimeString() : '--';
-
-    let gapSec = 0;
-    let timeRed = false;
-
-    if (last && docLogSorted.length > 1) {
-      const idxLog = docLogSorted.findIndex(x => x === last);
-      if (idxLog > 0) {
-        const prev = docLogSorted[idxLog - 1];
-        gapSec = Math.round((new Date(last.time) - new Date(prev.time)) / 1000);
-        timeRed = gapSec > 60;
-      }
-    }
-
-    const gapCell = last ? String(gapSec) : '';
-
-    const dmgQty = Number(p.damageQty || 0);
-    const dmgCell = dmgQty > 0 ? String(dmgQty) : '';
-
-    const altW = colW(2) - 2;
-    const altLines = pdf.splitTextToSize(alt, altW);
-    const dynH = Math.max(rowH, (altLines.length * lineH) + 2);
-    const top = y - 4;
-
-    for (let i=0;i<colX.length;i++){
-      pdf.rect(colX[i], top, colW(i), dynH);
-    }
-
-    pdf.setFontSize(8);
-    pdf.setTextColor(0,0,0);
-
-    pdf.text(String(lp++), colX[0] + 1, y);
-    pdf.text(String(p.kod || ''), colX[1] + 1, y);
-    pdf.text(altLines, colX[2] + 1, y);
-    pdf.text(String(nazwa), colX[3] + 1, y);
-
-    pdf.text(String(scn), colX[4] + 1, y);
-    pdf.text(String(brak), colX[5] + 1, y);
-    pdf.text(String(nad), colX[6] + 1, y);
-    pdf.text(String(dmgCell), colX[7] + 1, y);
-
-    pdf.setTextColor(0,0,0);
-    pdf.text(String(timeS), colX[8] + 1, y);
-
-    pdf.setTextColor(timeRed ? 220 : 0, 0, 0);
-    pdf.text(String(gapCell), colX[9] + 1, y);
-
-    pdf.setTextColor(0,0,0);
-    y += dynH;
   }
+
+  // --- tu zostaje Twoja logika produktu ---
+  const exp = Number(p?.docExpected?.[docId] || 0);
+  const scn = Number(p?.docScanned?.[docId] || 0);
+
+  const brak = Math.max(0, exp - scn);
+  const nad  = Math.max(0, scn - exp);
+  const nazwa = pdfSafe(p?.nazwa || '').substring(0, 60);
+
+  const alt = (Array.isArray(p.altCodes) && p.altCodes.length) ? p.altCodes.join(', ') : '';
+
+  const logsForProduct = docLogSorted.filter(l => l.productKod === p.kod);
+  const last = logsForProduct.length ? logsForProduct[logsForProduct.length - 1] : null;
+
+  const timeS = last ? new Date(last.time).toLocaleTimeString() : '--';
+
+  let gapSec = 0;
+  let timeRed = false;
+
+  if (last && docLogSorted.length > 1) {
+    const idxLog = docLogSorted.findIndex(x => x === last);
+    if (idxLog > 0) {
+      const prev = docLogSorted[idxLog - 1];
+      gapSec = Math.round((new Date(last.time) - new Date(prev.time)) / 1000);
+      timeRed = gapSec > 60;
+    }
+  }
+
+  const gapCell = last ? String(gapSec) : '';
+
+  const dmgQty = Number(p.damageQty || 0);
+  const dmgCell = dmgQty > 0 ? String(dmgQty) : '';
+
+  const altW = colW(2) - 2;
+  const altLines = pdf.splitTextToSize(alt, altW);
+  const dynH = Math.max(rowH, (altLines.length * lineH) + 2);
+
+  // ✅ page-break: pilnuj, żeby produkt + jego komentarze nie rozjechały się po stronach
+  if (y > 280 || (y + dynH + infoTotalH) > 280) {
+    pdf.addPage();
+    y = pageTopY;
+    drawHeader();
+  }
+
+  // --- rysuj normalny wiersz produktu ---
+  const top = y - 4;
+  for (let i=0;i<colX.length;i++){
+    pdf.rect(colX[i], top, colW(i), dynH);
+  }
+
+  pdf.setFontSize(8);
+  pdf.setTextColor(0,0,0);
+
+  pdf.text(String(lp++), colX[0] + 1, y);
+  pdf.text(String(p.kod || ''), colX[1] + 1, y);
+  pdf.text(altLines, colX[2] + 1, y);
+  pdf.text(String(nazwa), colX[3] + 1, y);
+
+  pdf.text(String(scn), colX[4] + 1, y);
+  pdf.text(String(brak), colX[5] + 1, y);
+  pdf.text(String(nad), colX[6] + 1, y);
+  pdf.text(String(dmgCell), colX[7] + 1, y);
+
+  pdf.setTextColor(0,0,0);
+  pdf.text(String(timeS), colX[8] + 1, y);
+
+  pdf.setTextColor(timeRed ? 220 : 0, 0, 0);
+  pdf.text(String(gapCell), colX[9] + 1, y);
+
+  pdf.setTextColor(0,0,0);
+  y += dynH;
+
+  // --- ✅ DODATKOWE WIERSZE: KOMENTARZ POD PRODUKTEM ---
+  if (hasInfo && infoChunks.length) {
+    for (let ci = 0; ci < infoChunks.length; ci++) {
+      const chunkLines = infoChunks[ci];
+      const chH = Math.max(rowH, (chunkLines.length * lineH) + 2);
+
+      // jeśli komentarz nie mieści się na dole strony -> nowa strona + nagłówek tabeli
+      if ((y + chH) > 280) {
+        pdf.addPage();
+        y = pageTopY;
+        drawHeader();
+      }
+
+      const topC = y - 4;
+
+      // LP
+      pdf.rect(colX[0], topC, colW(0), chH);
+      // EAN13
+      pdf.rect(colX[1], topC, colW(1), chH);
+      // scalona komórka od ALT do końca tabeli
+      pdf.rect(mergedX, topC, (right - mergedX), chH);
+
+      pdf.setFontSize(8);
+      pdf.setTextColor(0,0,0);
+
+      // pierwsza linia: “0” + kod + tekst; kolejne linie: puste LP/kod (kontynuacja)
+      pdf.text(ci === 0 ? '0' : '', colX[0] + 1, y);
+      pdf.text(ci === 0 ? String(p.kod || '') : '', colX[1] + 1, y);
+      pdf.text(chunkLines, mergedX + 1, y);
+
+      y += chH;
+    }
+  }
+}
 
   // ✅ end strony tego dokumentu (po ewentualnych addPage w tabeli)
   const endPage = pdf.getNumberOfPages();
@@ -5037,11 +5109,19 @@ function generateCheckReportWithProtocol() {
 
   // Protokół — tylko jeśli nie byłby pusty
   const protocolNeeded = shouldGenerateDiscrepancyProtocol();
+
+  let protocolRange = null;
   if (protocolNeeded) {
+    const beforeProt = pdf.getNumberOfPages();
     renderDiscrepancyProtocol(pdf, { startOnNewPage: true });
+    const afterProt = pdf.getNumberOfPages();
+
+    // startOnNewPage:true => pierwszy protokół zaczyna się na nowej stronie
+    protocolRange = { startPage: beforeProt + 1, endPage: afterProt };
   }
 
-  applyPageNumbering(pdf, { docRanges, docsCount });
+  applyPageNumbering(pdf, { docRanges, docsCount, protocolRange, protocolPrefix: 'Prot.' });
+
 
   // Nazwa pliku: jeśli protokołu nie ma, zapisuj jak zwykły SPR (żeby nie myliło)
   pdf.save(buildPdfFileName(protocolNeeded ? 'SPRPROT' : 'SPR'));
