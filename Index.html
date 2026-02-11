@@ -3317,7 +3317,21 @@ if (modalLineEl) {
     editIconEl.onclick = () => {
       editMode = true;
       modalBox.style.background = '#fff3cd';
-      renderEditButtons(p);
+      const docs = getProductDocs(p);
+      const isSingleDocMode = docs.length <= 1;
+
+      if (isSingleDocMode) {
+        const wrap = document.getElementById('fillMissingWrap');
+        if (wrap) {
+          wrap.style.display = 'none';
+          wrap.innerHTML = '';
+        }
+        plusBtn.innerText = 'Ustaw nową ilość';
+      } else {
+        plusBtn.innerText = '+';
+        renderEditButtons(p);
+      }
+
       plusBtn.setAttribute('onclick','handleEdit()');
       lockScan(600);
     };
@@ -3526,8 +3540,7 @@ registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, val, docId);
 }
 
 function handleEdit() {
-  // edycja jest obsługiwana przez przyciski SET w renderEditButtons()
-  return;
+  setTotalFromKeypad();
 }
 
 
