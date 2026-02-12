@@ -423,6 +423,51 @@ td.photoCell.photoHas:active {
   font-size: 26px;
   height: 56px;
 }
+
+/* Fill-missing przyciski dokumentów: 5 w wierszu na mobile */
+#fillMissingWrap.fm-grid{
+  display:grid;
+  gap:4px;
+  margin: 6px 0 8px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+@media (max-width: 520px){
+  #fillMissingWrap.fm-grid{
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+#fillMissingWrap.fm-grid .fmBtn{
+  width:100%;
+  border-radius:6px;
+  border: 1px solid rgba(255,255,255,.25);
+  padding:6px 4px;
+  min-height:54px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  align-items:center;
+  line-height:1.05;
+  cursor:pointer;
+}
+#fillMissingWrap.fm-grid .fmDocName{
+  font-size: clamp(5px, 1.6vw, 9px);
+  text-align:center;
+  white-space:normal;
+  word-break:break-word;
+}
+#fillMissingWrap.fm-grid .fmQty{
+  font-size:20px; /* jak klawiatura w modalu */
+  font-weight:800;
+}
+
+#fillMissingWrap.fm-grid .fmBtn.fmBtnSingle{
+  grid-column: 1 / -1;
+}
+#fillMissingWrap.fm-grid .fmBtn.fmDisabled{
+  opacity:.55;
+  cursor:not-allowed;
+}
+
 #modal p{
   margin: 2px 0;   /* zamiast domyślnych ~16px */
 }
@@ -1298,6 +1343,50 @@ function resolveDocLabel(docId) {
 
 
 
+// Per-document damage allocation (prevents multiplying issues across multiple documents)
+function chooseDocForDamage(p, qty) {
+  const q = Number(qty) || 0;
+  const docIds = (sourceFiles || [])
+    .map(f => f.id)
+    .filter(id => Number(p?.docExpected?.[id] || 0) > 0);
+
+  if (!docIds.length) return null;
+  for (const id of docIds) {
+    if (Number(p.docExpected?.[id] || 0) >= q) return id;
+  }
+  // fallback: doc with the largest expected qty
+  let best = docIds[0];
+  let bestVal = Number(p.docExpected?.[best] || 0);
+  for (const id of docIds) {
+    const v = Number(p.docExpected?.[id] || 0);
+    if (v > bestVal) { best = id; bestVal = v; }
+  }
+  return best;
+}
+
+function getDamageForDoc(p, docId) {
+  if (!p) return 0;
+  if (!p.docDamage) p.docDamage = {};
+  const v = Number(p.docDamage?.[docId] || 0);
+  return Number.isFinite(v) ? v : 0;
+}
+
+function normalizeDamageAllocation(p) {
+  if (!p) return;
+  if (!p.docDamage) p.docDamage = {};
+  const total = Number(p.damageQty || 0);
+  if (total <= 0) {
+    p.docDamage = {};
+    return;
+  }
+  if (Object.keys(p.docDamage).length > 0) return;
+
+  const chosen = chooseDocForDamage(p, total);
+  if (chosen) p.docDamage[chosen] = total;
+}
+
+
+
 function getDocLabel(doc) {
   // doc.docNo jeśli masz, inaczej base/nazwa
   return (doc && (doc.docNo || doc.base || doc.name)) ? (doc.docNo || doc.base || doc.name) : 'DOK';
@@ -1701,6 +1790,7 @@ function renderDocsInfo() {
 
   if (wrap) wrap.style.display = 'block';
 
+  wrap.classList.remove('fm-grid');
   const canFilterRows = (count > 1);
   const canDeleteDocs = (count > 1);
 
@@ -1821,43 +1911,54 @@ function renderDocsInfo() {
 
 
 function computeDocStats(docId) {
-  const related = (products || []).filter(p => Number(p?.docExpected?.[docId] || 0) > 0);
-  const totalPos = related.length;
+  let totalPos = 0;
+  let ok = 0;
+  let diff = 0;
+  let extraPos = 0;
+  let extraQty = 0;
 
-  let ok = 0, diff = 0;
-  let extraPos = 0, extraQty = 0;
-
-  let damages = 0, comments = 0, altCodes = 0, photos = 0;
+  let damages = 0;
+  let comments = 0;
+  let altCodes = 0;
+  let photos = 0;
 
   const singleDoc = (Array.isArray(sourceFiles) && sourceFiles.length === 1 && sourceFiles[0]?.id === docId);
 
   for (const p of (products || [])) {
     const exp = Number(p?.docExpected?.[docId] || 0);
     const scn = Number(p?.docScanned?.[docId] || 0);
-    const nd  = Number(p?.docScanned?.noDoc || 0);
+    const nd = Number(p?.docScanned?.noDoc || 0);
 
     const isExpected = exp > 0;
+    const scannedHere = (scn > 0) ? scn : (singleDoc ? nd : 0);
 
-    // extra dla tego dokumentu:
-    // - scn na docId przy exp==0
-    // - oraz (tylko gdy 1 dokument) noDoc traktujemy jako extra do tego dokumentu
-    const isExtraHere = (!isExpected && scn > 0) || (singleDoc && nd > 0);
-    const extraHereQty = (!isExpected && scn > 0) ? scn : (singleDoc ? nd : 0);
+    const isExtraHere = (!isExpected && scn > 0) || (singleDoc && !isExpected && nd > 0);
+
+    const dmg = getDamageForDoc(p, docId);
+    const hasInfo = String(p?.infoComment || '').trim().length > 0;
+    const hasAlt = Array.isArray(p?.altCodes) && p.altCodes.length > 0;
+    const hasPhotos = Array.isArray(p?.damagePhotos) && p.damagePhotos.length > 0 && dmg > 0;
 
     if (isExpected) {
-      if (exp === scn) ok++;
+      totalPos++;
+      const isPosOk = (exp === scannedHere) && (dmg === 0) && !hasInfo && !hasAlt && !hasPhotos;
+      if (isPosOk) ok++;
       else diff++;
-    } else if (isExtraHere) {
-      extraPos++;
-      extraQty += extraHereQty;
     }
 
-    // liczniki „warn” obejmują też extra-pozycje
+    if (isExtraHere) {
+      extraPos++;
+      extraQty += scannedHere;
+    }
+
+    // Count issues only for documents where the item is expected/appears (or extra scans)
     if (isExpected || isExtraHere) {
-      if (Number(p.damageQty || 0) > 0) damages++;
-      if (String(p.infoComment || '').trim()) comments++;
-      if (Array.isArray(p.altCodes) && p.altCodes.length > 0) altCodes++;
-      if (Array.isArray(p.damagePhotos) && p.damagePhotos.length > 0) photos++;
+      if (dmg > 0) {
+        damages++;
+        if (hasPhotos) photos++;
+      }
+      if (hasInfo) comments++;
+      if (hasAlt) altCodes++;
     }
   }
 
@@ -1886,6 +1987,12 @@ function computeDocTotals(docId){
   return { expected, scanned };
 }
 
+
+
+// Alias for backward compatibility
+function computeTotals(docId){
+  return computeDocTotals(docId);
+}
 
 function dokumentLabel(n){
   const mod10 = n % 10;
@@ -2127,6 +2234,29 @@ function getViewExpected(p){
   return sum;
 }
 
+function getViewExpectedDisplay(p){
+  const exp = getViewExpected(p);
+
+  // Lista dokumentów branych do widoku (albo wszystkie, albo zaznaczone filtry)
+  const ids = activeDocFilterIds.size
+    ? sourceFiles.filter(f => activeDocFilterIds.has(f.id)).map(f => f.id)
+    : sourceFiles.map(f => f.id);
+
+  const parts = [];
+  for (const id of ids){
+    const q = p?.docExpected?.[id];
+    if (q !== undefined && q !== null && q !== 0){
+      parts.push(q);
+    }
+  }
+
+  // Jeżeli produkt jest tylko w jednym dokumencie, pokazujemy samą liczbę jak wcześniej
+  if (parts.length <= 1) return String(exp);
+
+  // Jeżeli jest w kilku plikach – pokazujemy sumę i rozbicie na ilości z plików
+  return `${exp} = ${parts.join(' + ')}`;
+}
+
 function getViewScanned(p){
   if (!activeDocFilterIds || activeDocFilterIds.size === 0) return Number(p?.zeskanowane || 0);
 
@@ -2262,17 +2392,19 @@ const naDok = resolveDocLabel(l.docId);
 
 
 
-const ch = (typeof l.change === 'number') ? Number(l.change) : 1;
+const ch = (typeof l.change === 'number') ? Number(l.change) : (l.change != null ? Number(l.change) : 1);
+const src = l.source || null;
 
 let lastPlus = '';
 if (l.mode === 'set') {
   lastPlus = `Set ${ch}`;
 } else if (l.mode === 'ff') {
-  lastPlus = `FF ${ch}`;
-} else if (!l.docId || l.docId === 'noDoc') {
-  lastPlus = `Bez dok. ${ch}`;
+  lastPlus = `FF +${ch}`;
+} else if (l.mode === 'rm') {
+  lastPlus = `Del ${ch}`;
 } else {
-  lastPlus = `+${ch}`;
+  // Zwykłe dodanie: tryb +1 (skan) ma "+1", dodanie z keypad ma "1" / "5" itd.
+  lastPlus = (src === 'keypad') ? `${ch}` : `+${ch}`;
 }
 
 
@@ -2411,7 +2543,9 @@ function restoreState() {
       if (!p.docExpected) p.docExpected = {};
       if (!p.docLines) p.docLines = {};
       if (!p.docScanned) p.docScanned = {};
+      if (!p.docDamage) p.docDamage = {};
       if (!Array.isArray(p.damagePhotos)) p.damagePhotos = [];
+      normalizeDamageAllocation(p);
     });
 
     scanStartTime = data.scanStartTime ? new Date(data.scanStartTime) : null;
@@ -2814,6 +2948,7 @@ function mergeDocumentItemsIntoProducts(docId, items) {
   altCodes: [],
   infoComment: '',
   damageQty: 0,
+  docDamage: {},
   damageDesc: '',
   damagePhotos: [],
   docExpected: {},
@@ -2887,15 +3022,52 @@ function parseSupplierDoc(baseName) {
 }
 
 function getProductDocs(p) {
-  const list = [];
-  for (const doc of (sourceFiles || [])) {
-    const exp = Number(p.docExpected?.[doc.id] || 0);
-    if (exp > 0) {
-      const scn = Number(p.docScanned?.[doc.id] || 0);
-      list.push({ doc, exp, scn, missing: Math.max(0, exp - scn) });
+  const out = [];
+  const expMap = (p && p.docExpected) ? p.docExpected : {};
+  const scnMap = (p && p.docScanned) ? p.docScanned : {};
+  const linesMap = (p && p.docLines) ? p.docLines : {};
+
+  // Prefer uploaded-file metadata (sourceFiles). Fallback to docExpected/docLines
+  // so that fastfill and edit buttons still work after reloads / without metadata.
+  if (Array.isArray(sourceFiles) && sourceFiles.length) {
+    for (const doc of sourceFiles) {
+      const docId = doc && doc.id;
+      const exp = Number(expMap[docId] || 0);
+      if (exp > 0) {
+        const scn = Number(scnMap[docId] || 0);
+        const missing = Math.max(0, exp - scn);
+        out.push({
+          doc,
+          id: docId,
+          docNo: getDocLabel(doc),
+          exp,
+          scn,
+          missing
+        });
+      }
+    }
+  } else {
+    for (const docId of Object.keys(expMap || {})) {
+      const exp = Number(expMap[docId] || 0);
+      if (exp > 0) {
+        const scn = Number(scnMap[docId] || 0);
+        const missing = Math.max(0, exp - scn);
+        const lbl = (linesMap && linesMap[docId]) ? String(linesMap[docId]) : String(docId || 'DOK');
+        const doc = { id: docId, docNo: lbl || 'DOK', fileName: '', supplier: '' };
+        out.push({
+          doc,
+          id: docId,
+          docNo: lbl || 'DOK',
+          exp,
+          scn,
+          missing
+        });
+      }
     }
   }
-  return list;
+
+  out.sort((a, b) => String(a.docNo || '').localeCompare(String(b.docNo || ''), 'pl', { numeric: true, sensitivity: 'base' }));
+  return out;
 }
 
 function recalcProductTotals(p) {
@@ -2903,6 +3075,51 @@ function recalcProductTotals(p) {
   const scnSum = Object.values(p.docScanned || {}).reduce((a,b)=>a+Number(b||0),0);
   p.ilosc = expSum;
   p.zeskanowane = scnSum;
+}
+
+// If some scans were recorded without a document (legacy/noDoc),
+// redistribute them across the known documents for this product.
+function normalizeDocScanned(p) {
+  try {
+    if (!p || !p.docExpected) return;
+    if (!p.docScanned) return;
+
+    const noDocKey = 'noDoc';
+    let extra = Number(p.docScanned[noDocKey] || 0);
+    if (!extra) return;
+
+    const docs = [];
+    for (const sf of (sourceFiles || [])) {
+      const exp = Number(p.docExpected?.[sf.id] || 0);
+      if (exp > 0) docs.push({ id: sf.id, exp });
+    }
+    if (docs.length === 0) return;
+
+    // First, fill up to the expected quantities (keeps existing per-doc scans).
+    for (const d of docs) {
+      const cur = Number(p.docScanned[d.id] || 0);
+      const cap = Math.max(d.exp - cur, 0);
+      const take = Math.min(cap, extra);
+      if (take > 0) {
+        p.docScanned[d.id] = cur + take;
+        extra -= take;
+      }
+      if (extra <= 0) break;
+    }
+
+    // Any remainder (overdelivery) goes to the last document.
+    if (extra > 0) {
+      const last = docs[docs.length - 1];
+      const cur = Number(p.docScanned[last.id] || 0);
+      p.docScanned[last.id] = cur + extra;
+      extra = 0;
+    }
+
+    p.docScanned[noDocKey] = 0;
+    recalcProductTotals(p);
+  } catch (e) {
+    // silent
+  }
 }
 
 function formatExpectedBreakdown(p) {
@@ -3046,6 +3263,7 @@ function renderTable() {
 
   filtered.forEach(({ p, idx }) => {
     const exp = getViewExpected(p);
+    const expDisplay = getViewExpectedDisplay(p);
     const scn = getViewScanned(p);
 
     const brak = Math.max(0, exp - scn);
@@ -3082,7 +3300,7 @@ function renderTable() {
       <td>${idx + 1}</td>
       <td>${p.kod || ''}</td>
       <td>${p.nazwa || ''}</td>
-      <td>${exp}</td>
+      <td>${expDisplay}</td>
       <td>${scn}</td>
       <td>${brak}</td>
       <td>${nad}</td>
@@ -3174,7 +3392,7 @@ const before = p.zeskanowane;
 const docId = pickDocForScan(p);
 addScanToDoc(p, docId, 1);
 
-registerScan(p.kod, inputCode, before, p.zeskanowane, false, 1, docId);
+registerScan(p.kod, inputCode, before, p.zeskanowane, false, 1, docId, null, 'scan');
 
 
   // odśwież i zapisz
@@ -3237,6 +3455,8 @@ function openModal(i, inputCode) {
   activeIndex = i;
   editMode = false;
   const p = products[i];
+	  // Ensure per-document scan distribution exists (legacy states may store scans under 'noDoc').
+	  normalizeDocScanned(p);
   const brak = Math.max(0, p.ilosc - p.zeskanowane);
 
   const modalBox = document.querySelector('#modal .modalBox');
@@ -3317,8 +3537,18 @@ if (modalLineEl) {
     editIconEl.onclick = () => {
       editMode = true;
       modalBox.style.background = '#fff3cd';
+      const docs = getProductDocs(p);
       renderEditButtons(p);
-      plusBtn.setAttribute('onclick','handleEdit()');
+      // Gdy jest tylko 1 dokument: ukrywamy SET nad klawiaturą i używamy dolnego przycisku jako SET.
+      if (docs.length <= 1) {
+        plusBtn.innerText = 'Ustaw nową ilość';
+        plusBtn.onclick = () => setTotalFromKeypad();
+      } else {
+        // Przy wielu dokumentach: nad klawiaturą masz przyciski do USUWANIA skanów,
+        // a dolny przycisk ustawia nową sumę skanów.
+        plusBtn.innerText = 'Ustaw nową ilość';
+        plusBtn.onclick = () => setTotalFromKeypad();
+      }
       lockScan(600);
     };
   }
@@ -3328,47 +3558,97 @@ if (modalLineEl) {
   document.getElementById('modal').style.display = 'block';
 }
 
-function renderFillMissingButtons(p) {
+function renderFillMissingButtons(p){
   const wrap = document.getElementById('fillMissingWrap');
-  if (!wrap) return;
+  if(!wrap) return;
+
+  wrap.innerHTML = '';
+  wrap.classList.remove('fm-grid');
 
   const docs = getProductDocs(p);
-  const totalMissing = Math.max(0, Number(p.ilosc || 0) - Number(p.zeskanowane || 0));
+  const totalMissing = Math.max(0, (p.ilosc||0) - (p.zeskanowane||0));
 
-  if (totalMissing <= 0) {
+  // Pokazujemy, gdy jest co uzupełniać. Dla 1 dokumentu też ma być widoczne.
+  if(!docs || docs.length === 0 || totalMissing <= 0 || editMode){
     wrap.style.display = 'none';
-    wrap.innerHTML = '';
     return;
   }
 
-  wrap.style.display = 'block';
-  wrap.innerHTML = '';
+  wrap.style.display = 'grid';
+  wrap.classList.add('fm-grid');
 
-  // 1) pierwszy guzik = suma wszystkich braków
+  // 1 dokument: jeden duży przycisk (+ brakujące)
+  if(docs.length === 1){
+    const d = docs[0];
+    const miss = Number(d.missing || totalMissing || 0);
+    if(miss <= 0){
+      wrap.style.display = 'none';
+      return;
+    }
+    const btnOne = document.createElement('button');
+    btnOne.type = 'button';
+    btnOne.className = 'fmBtn fmBtnSingle';
+    btnOne.style.background = '#007bff';
+    const docNo = (d.doc && (d.doc.docNo || d.doc.docNumber || d.doc.name || d.doc.base)) ?
+      (d.doc.docNo || d.doc.docNumber || d.doc.name || d.doc.base) :
+      'DOKUMENT';
+    btnOne.innerHTML = `<div class="fmDocName">${escHtml(docNo)}</div><div class="fmQty">+${miss}</div>`;
+    btnOne.onclick = () => fillMissingDoc(d.doc.id);
+    wrap.appendChild(btnOne);
+    return;
+  }
+
+  // SUMA
   const btnAll = document.createElement('button');
   btnAll.type = 'button';
+  btnAll.className = 'fmBtn';
   btnAll.style.background = '#007bff';
   btnAll.style.color = '#fff';
-  btnAll.textContent = `+ ${totalMissing}`;
   btnAll.onclick = () => fillMissingAll();
+
+  const allName = document.createElement('div');
+  allName.className = 'fmDocName';
+  allName.textContent = 'SUMA';
+
+  const allQty = document.createElement('div');
+  allQty.className = 'fmQty';
+  allQty.textContent = `+${totalMissing}`;
+
+  btnAll.appendChild(allName);
+  btnAll.appendChild(allQty);
   wrap.appendChild(btnAll);
 
-  // 2) jeśli wiele dokumentów -> guziki per dokument
-  if (docs.length > 1) {
-    docs.forEach(d => {
-      if (d.missing <= 0) return;
+  // Per dokument
+  docs.forEach(d => {
+    const miss = d.missing || 0;
 
-      const label = (d.doc.docNo || d.doc.base || d.doc.name || 'DOK');
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.style.background = '#3d5e7a';
-      b.style.color = '#fff';
-      b.style.marginTop = '6px';
-      b.textContent = `+ ${label} + ${d.missing}`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fmBtn';
+    b.style.background = '#3d5e7a';
+    b.style.color = '#fff';
+
+    const label = (d.doc.docNo || d.doc.base || d.doc.name || 'DOK');
+    const name = document.createElement('div');
+    name.className = 'fmDocName';
+    name.textContent = label;
+
+    const qty = document.createElement('div');
+    qty.className = 'fmQty';
+    qty.textContent = `+${miss}`;
+
+    b.appendChild(name);
+    b.appendChild(qty);
+
+    if(miss <= 0){
+      b.disabled = true;
+      b.classList.add('fmDisabled');
+    }else{
       b.onclick = () => fillMissingDoc(d.doc.id);
-      wrap.appendChild(b);
-    });
-  }
+    }
+
+    wrap.appendChild(b);
+  });
 }
 
 function renderEditButtons(p) {
@@ -3376,31 +3656,136 @@ function renderEditButtons(p) {
   if (!wrap) return;
 
   const docs = getProductDocs(p);
-  wrap.style.display = 'block';
+  if (docs.length <= 1) {
+    wrap.style.display = 'none';
+    wrap.classList.remove('fm-grid');
+    wrap.innerHTML = '';
+    return;
+  }
+
   wrap.innerHTML = '';
+  wrap.style.display = 'grid';
+  wrap.classList.add('fm-grid');
 
-  // SET SUMA (rozdziela po dokumentach do limitu expected)
-  const btnSum = document.createElement('button');
-  btnSum.type = 'button';
-  btnSum.style.background = '#28a745';
-  btnSum.style.color = '#fff';
-  btnSum.textContent = 'SET SUMA (z keypad)';
-  btnSum.onclick = () => setTotalFromKeypad();
-  wrap.appendChild(btnSum);
-
-  // SET per dokument
-  docs.forEach(d => {
-    const label = (d.doc.docNo || d.doc.base || d.doc.name || 'DOK');
+  const makeFmBtn = (titleText, qtyText, bgColor, onClick, disabled) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.style.background = '#6c757d';
-    b.style.color = '#fff';
-    b.style.marginTop = '6px';
-    b.textContent = `SET ${label} (z keypad)`;
-    b.onclick = () => setDocFromKeypad(d.doc.id);
-    wrap.appendChild(b);
+    b.className = 'fmBtn';
+    if (bgColor) b.style.background = bgColor;
+    b.disabled = !!disabled;
+
+    const name = document.createElement('div');
+    name.className = 'fmDocName';
+    name.textContent = titleText;
+
+    const qty = document.createElement('div');
+    qty.className = 'fmQty';
+    qty.textContent = qtyText;
+
+    b.appendChild(name);
+    b.appendChild(qty);
+    if (onClick && !disabled) b.onclick = onClick;
+    return b;
+  };
+
+  const totalScanned = Number(p.zeskanowane || 0);
+  wrap.appendChild(
+    makeFmBtn(
+      'Usuń wszystkie skany',
+      totalScanned > 0 ? `-${totalScanned}` : '0',
+      '#dc3545',
+      () => removeAllScansForActiveProduct(),
+      totalScanned <= 0
+    )
+  );
+
+  docs.forEach((d) => {
+    const docObj = (d && d.doc) ? d.doc : {};
+    const docId = String(docObj.id || d.id);
+    const scn = Number(((d && (d.scn ?? d.scanned)) ?? ((p.docScanned && p.docScanned[docId]) ?? 0)) ?? 0);
+    const label = String(
+      docObj.docNo || docObj.base || docObj.name || docObj.fileName || docObj.id ||
+      d.docNo || ((docId && docId !== 'undefined' && docId !== 'null') ? `Dokument ${docId}` : 'Dokument')
+    );
+    wrap.appendChild(
+      makeFmBtn(
+        label,
+        scn > 0 ? `-${scn}` : '0',
+        '#6c757d',
+        () => removeScansForActiveProductDoc(docId),
+        scn <= 0
+      )
+    );
   });
 }
+
+function refreshModalKeepEdit() {
+  try {
+    // odśwież modal i wróć do trybu korekty
+    openModal(activeIndex, currentInputCode);
+    setTimeout(() => {
+      const ic = document.getElementById('editIcon');
+      if (ic) ic.click();
+    }, 0);
+  } catch (e) {}
+}
+
+function removeScansForActiveProductDoc(docId) {
+  if (activeIndex == null) return;
+  const p = products[activeIndex];
+  if (!p || !p.docScanned) return;
+
+  const before = Number(p.docScanned[docId] || 0);
+  if (before <= 0) return;
+
+  p.docScanned[docId] = 0;
+  recalcProductTotals(p);
+
+  registerScanEntries([{
+    productKod: p.kod,
+    inputCode: currentInputCode || p.kod,
+    change: before,
+    mode: 'rm',
+    docId: docId
+  }]);
+
+  saveState();
+  renderTable();
+
+  const modalEl = document.getElementById('modal');
+  if (modalEl && modalEl.style.display === 'block') refreshModalKeepEdit();
+}
+
+function removeAllScansForActiveProduct() {
+  if (activeIndex == null) return;
+  const p = products[activeIndex];
+  if (!p || !p.docScanned) return;
+
+  const entries = [];
+  Object.keys(p.docScanned).forEach((k) => {
+    const val = Number(p.docScanned[k] || 0);
+    if (val > 0) {
+      entries.push({
+        productKod: p.kod,
+        inputCode: currentInputCode || p.kod,
+        change: val,
+        mode: 'rm',
+        docId: (k === 'noDoc') ? null : k
+      });
+    }
+    p.docScanned[k] = 0;
+  });
+
+  recalcProductTotals(p);
+  if (entries.length) registerScanEntries(entries);
+
+  saveState();
+  renderTable();
+
+  const modalEl = document.getElementById('modal');
+  if (modalEl && modalEl.style.display === 'block') refreshModalKeepEdit();
+}
+
 
 function setDocFromKeypad(docId) {
   const p = products[activeIndex];
@@ -3418,18 +3803,55 @@ function setDocFromKeypad(docId) {
 }
 
 function setTotalFromKeypad() {
-  const p = products[activeIndex];
-  const total = Number(modalInput.value || 0);
-  if (total < 0) return;
+  const qtyStr = (modalInput.value || "").trim();
+  if (!qtyStr) return;
 
-  const before = p.zeskanowane;
+  const total = Number(qtyStr.replace(",", "."));
+  if (!Number.isFinite(total) || total < 0) {
+    alert("Nieprawidłowa ilość.");
+    return;
+  }
+
+  const p = products[activeIndex];
+  if (!p) return;
+
   const docs = getProductDocs(p);
 
-  // zeruj
+  // Fallback: when getProductDocs returns no docs (e.g. expected quantities are 0),
+  // still allow setting the total on the currently active/single document.
+  if (!docs || docs.length === 0) {
+    let docId =
+      p.currentDocId ||
+      (activeDocFilterIds.length === 1 ? activeDocFilterIds[0] : null) ||
+      (sourceFiles && sourceFiles.length === 1 ? sourceFiles[0].id : null) ||
+      "__no_doc__";
+
+    p.docScanned = p.docScanned || {};
+    Object.keys(p.docScanned).forEach(k => { p.docScanned[k] = 0; });
+    p.docScanned[docId] = total;
+
+    recalcProductTotals(p);
+
+    registerScanEntries([{
+      productKod: p.kod,
+      inputCode: currentInputCode,
+      change: total,
+      mode: "set",
+      docId: docId
+    }]);
+
+    closeModal();
+    renderTable();
+    renderLastScansTable();
+    saveState();
+    return;
+  }
+
+  // Normal path: distribute the requested TOTAL across docs up to expected (sequentially),
+  // and dump any remainder into the first doc (legacy behavior).
   p.docScanned = p.docScanned || {};
   docs.forEach(d => { p.docScanned[d.doc.id] = 0; });
 
-  // rozdziel po kolei do expected
   let remaining = total;
   docs.forEach(d => {
     if (remaining <= 0) return;
@@ -3438,7 +3860,6 @@ function setTotalFromKeypad() {
     remaining -= take;
   });
 
-  // nadwyżkę (jeśli jest) dorzuć do pierwszego dokumentu
   if (remaining > 0 && docs.length > 0) {
     p.docScanned[docs[0].doc.id] = Number(p.docScanned[docs[0].doc.id] || 0) + remaining;
   }
@@ -3446,22 +3867,25 @@ function setTotalFromKeypad() {
   recalcProductTotals(p);
 
   const entries = [];
-docs.forEach(d => {
-  const v = Number(p.docScanned?.[d.doc.id] || 0);
-  if (v > 0) {
-    entries.push({
-      productKod: p.kod,
-      inputCode: currentInputCode,
-      change: v,
-      mode: 'set',
-      docId: d.doc.id
-    });
-  }
-});
+  docs.forEach(d => {
+    const v = Number(p.docScanned?.[d.doc.id] || 0);
+    // Log even when 0 only if total is 0 (so user sees the correction)
+    if (v > 0 || total === 0) {
+      entries.push({
+        productKod: p.kod,
+        inputCode: currentInputCode,
+        change: v,
+        mode: "set",
+        docId: d.doc.id
+      });
+    }
+  });
+  if (entries.length > 0) registerScanEntries(entries);
 
-if (entries.length > 0) registerScanEntries(entries);
-
-  closeModal(); renderTable(); saveState();
+  closeModal();
+  renderTable();
+  renderLastScansTable();
+  saveState();
 }
 
 
@@ -3505,7 +3929,7 @@ function fillMissingDoc(docId) {
 
   addScanToDoc(p, docId, add);
 
-  registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, add, docId);
+  registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, add, docId, 'ff', 'ff');
   closeModal(); renderTable(); saveState();
 }
 
@@ -3520,7 +3944,7 @@ const before = p.zeskanowane;
 const docId = pickDocForScan(p);
 addScanToDoc(p, docId, val);
 
-registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, val, docId);
+registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, val, docId, null, 'keypad');
 
   closeModal(); renderTable();saveState();
 }
@@ -3537,25 +3961,20 @@ function fillMissing() {
   const add = Math.max(0, p.ilosc - p.zeskanowane);
   if (add <= 0) return;
   p.zeskanowane += add;
-  registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, add);
+  registerScan(p.kod, currentInputCode, before, p.zeskanowane, false, add, null, 'ff', 'ff');
   closeModal(); renderTable();saveState();
 }
 
 
 function registerScanEntries(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return;
-
-  // start i czas – wspólny dla całej akcji
-  if (!scanStartTime) scanStartTime = new Date();
-  lastScanTime = new Date();
-  const t = lastScanTime;
-
   entries.forEach(e => {
     const productKod = e.productKod;
-    const inputCode  = e.inputCode;
-    const change     = Number(e.change || 0);
-    const mode       = e.mode || 'add';  // add | set | ff
-    const docId      = e.docId ?? null;
+    const inputCode = e.inputCode || '';
+    const t = e.time || Date.now();
+    const mode = e.mode || 'add';
+    const change = (e.change != null) ? Number(e.change) : null;
+    const docId = (e.docId != null) ? e.docId : null;
+    const source = e.source || null; // 'scan' | 'keypad' | 'ff' | ...
 
     scanLog.push({
       productKod,
@@ -3565,15 +3984,15 @@ function registerScanEntries(entries) {
       change,
       mode,
       docId,
-      docLabel: resolveDocLabel(docId)
+      docLabel: resolveDocLabel(docId),
+      source
     });
   });
 
   renderLastScansTable();
   renderDocsInfo();
 }
-
-function registerScan(productKod, inputCode, before, after, edit=false, delta=null, docId=null, modeOverride=null) {
+function registerScan(productKod, inputCode, before, after, edit=false, delta=null, docId=null, modeOverride=null, source=null) {
   if (!scanStartTime && after > 0) scanStartTime = new Date();
   lastScanTime = new Date();
 
@@ -3588,16 +4007,10 @@ function registerScan(productKod, inputCode, before, after, edit=false, delta=nu
     inputCode,
     change,
     mode,
-    docId
+    docId,
+    source
   }]);
 }
-
-
-
-
-
-
-
 function closeModal() {
   document.getElementById('modal').style.display = 'none';
   document.getElementById('altCodeSection').style.display = 'none';
@@ -3681,8 +4094,15 @@ function saveDamage() {
   if (q < 0) { alert('Ilość nie może być ujemna'); return; }
   if (q > 0 && d.length === 0) { alert('Dodaj opis uszkodzenia'); return; }
 
-  products[activeIndex].damageQty = q;
-  products[activeIndex].damageDesc = d;
+  const p = products[activeIndex];
+  p.damageQty = q;
+  p.damageDesc = d;
+  if (!p.docDamage) p.docDamage = {};
+  p.docDamage = {};
+  if (q > 0) {
+    const chosen = chooseDocForDamage(p, q);
+    if (chosen) p.docDamage[chosen] = q;
+  }
 
 saveState();
 renderDocsInfo();   // ✅
@@ -4281,13 +4701,43 @@ if (!qtyOk && hasAnyPos) {
     }
   }
 
-  if (rows.length) {
-    html += `<ul style="margin:8px 0 0 18px;">`;
-    for (const r of rows) {
-      const tag = r.extra ? ` <span style="color:#666;">(${escHtml(r.extraLabel || 'extra')})</span>` : '';
-      html += `<li>${escHtml(r.nazwa)} (${escHtml(r.kod)}) – Brak: <strong>${r.brak}</strong>, Nadwyżka: <strong>${r.nad}</strong>${tag}</li>`;
+  // 4) ✅ Uszkodzenia przypisane do tego dokumentu (bez duplikowania na inne dokumenty)
+  const damageRows = [];
+  for (const p of (products || [])) {
+    const dmg = Number(getDamageForDoc(p, docId) || 0);
+    if (dmg > 0) {
+      const photos = Array.isArray(p.damagePhotos) ? p.damagePhotos.length : 0;
+      const desc = String(p.damageDesc || '').trim();
+      damageRows.push({
+        nazwa: String(p?.nazwa || ''),
+        kod: String(p?.kod || ''),
+        qty: dmg,
+        photos,
+        desc
+      });
     }
-    html += `</ul>`;
+  }
+
+  if (rows.length || damageRows.length) {
+    if (rows.length) {
+      html += `<ul style="margin:8px 0 0 18px;">`;
+      for (const r of rows) {
+        const tag = r.extra ? ` <span style="color:#666;">(${escHtml(r.extraLabel || 'extra')})</span>` : '';
+        html += `<li>${escHtml(r.nazwa)} (${escHtml(r.kod)}) – Brak: <strong>${r.brak}</strong>, Nadwyżka: <strong>${r.nad}</strong>${tag}</li>`;
+      }
+      html += `</ul>`;
+    }
+
+    if (damageRows.length) {
+      html += `<div style="margin-top:8px;"><strong>Uszkodzenia:</strong></div>`;
+      html += `<ul style="margin:6px 0 0 18px;">`;
+      for (const d of damageRows) {
+        const pTxt = d.photos ? `, Zdjęcia: <strong>${d.photos}</strong>` : '';
+        const descTxt = d.desc ? `, Opis: <em>${escHtml(d.desc)}</em>` : '';
+        html += `<li>${escHtml(d.nazwa)} (${escHtml(d.kod)}) – Ilość: <strong>${d.qty}</strong>${pTxt}${descTxt}</li>`;
+      }
+      html += `</ul>`;
+    }
   } else {
     html += `<div style="margin-top:6px; color:#666; font-size:12px;"><em>Brak pozycji do wyświetlenia (różnice nie wykryte na liniach, ale sumy/stan wskazuje problem).</em></div>`;
   }
@@ -4369,7 +4819,8 @@ const anyBad = sourceFiles.some(d => {
   const hasAnyPos = (st.totalPos > 0) || (totals.expected > 0) || (totals.scanned > 0);
   if (!hasAnyPos) return false;
 
-  const qtyOk = (st.diff === 0) && (st.extraPos === 0) && (totals.expected === totals.scanned);
+  const qtyOk = (st.diff === 0) && (st.extraPos === 0) && (totals.expected === totals.scanned)
+    && (st.damages === 0) && (st.comments === 0) && (st.altCodes === 0) && (st.photos === 0);
   return !qtyOk;
 }) || (globalExtra.extraPos > 0);
 
@@ -4383,30 +4834,9 @@ if (!anyBad) {
 }
   }
 
-  // USZKODZENIA (jak było, globalnie)
-  const damages = (products || [])
-    .map((p, idx) => ({
-      idx,
-      p,
-      qty: Number(p.damageQty || 0),
-      desc: String(p.damageDesc || '').trim(),
-      photos: Array.isArray(p.damagePhotos) ? p.damagePhotos.length : 0
-    }))
-    .filter(x => x.qty > 0);
+    // Uszkodzenia są pokazywane w blokach dokumentów (nie listujemy ich globalnie tutaj).
 
-  if (damages.length === 0) {
-    html += '<h4>Uszkodzenia:</h4><p>Brak uszkodzeń.</p>';
-  } else {
-    html += '<h4>Uszkodzenia:</h4><ul>';
-    damages.forEach(d => {
-      const photoTxt = d.photos > 0 ? `, Zdjęcia: ${d.photos}` : '';
-      const descTxt = d.desc ? `, Opis: ${escHtml(d.desc)}` : '';
-      html += `<li>${escHtml(d.p.nazwa)} (${escHtml(d.p.kod)}) – Ilość: <strong>${d.qty}</strong>${photoTxt}${descTxt}</li>`;
-    });
-    html += '</ul>';
-  }
-
-  document.getElementById('summaryContent').innerHTML = html;
+document.getElementById('summaryContent').innerHTML = html;
   document.getElementById('summaryModal').style.display = 'block';
 }
 
@@ -4559,9 +4989,9 @@ function renderDiscrepancyProtocol(doc, { startOnNewPage = false } = {}) {
         const brak = Math.max(0, exp - scn);
         const nad = Math.max(0, scn - exp);
 
-        const dmgQty = Number(p.damageQty || 0);
+        const dmgQtyDoc = Number(getDamageForDoc(p, d.id) || 0);
         const hasDiff = (brak > 0 || nad > 0);
-        const hasDamage = dmgQty > 0;
+        const hasDamage = dmgQtyDoc > 0;
 
         if (!hasDiff && !hasDamage) continue;
 
@@ -4570,7 +5000,7 @@ function renderDiscrepancyProtocol(doc, { startOnNewPage = false } = {}) {
           nazwa: pdfSafe(p.nazwa).substring(0, 60),
           brak,
           nad,
-          dmg: hasDamage ? String(dmgQty) : ''
+          dmg: hasDamage ? String(dmgQtyDoc) : ''
         });
       }
 
@@ -5054,32 +5484,44 @@ function getOtherDocNos(currentDocId){
 }
 
 // ZGODNA = brak różnic (brak=0, nad=0) + ewentualnie brak uszkodzeń
-function getDocConformity(docId){
-  // globalne skany „poza dokumentami” zawsze czynią dostawę niezgodną
-  const globalExtra = computeNoDocExtras();
-  let mismatch = globalExtra.extraPos > 0;
+function getDocConformity(docId) {
+  const st = computeDocStats(docId);
+  const totals = computeTotals(docId);
+  const exp = totals.expected;
+  const scn = totals.scanned;
 
-  const list = (products || []).filter(p => {
-    const exp = Number(p?.docExpected?.[docId] || 0);
-    const scn = Number(p?.docScanned?.[docId] || 0);
-    return (exp > 0 || scn > 0);
-  });
+  const ok =
+    (st.diff === 0) &&
+    (st.extraPos === 0) &&
+    (exp === scn) &&
+    (st.damages === 0) &&
+    (st.comments === 0) &&
+    (st.altCodes === 0) &&
+    (st.photos === 0);
 
-  for (const p of list){
-    const exp = Number(p?.docExpected?.[docId] || 0);
-    const scn = Number(p?.docScanned?.[docId] || 0);
-    if (exp !== scn) { mismatch = true; break; }
+  const statusText = ok ? 'ZGODNA' : 'NIEZGODNA';
+  const text = ok ? '✅ Dokument zgodny' : '⚠️ Dokument niezgodny';
+  const color = ok ? '#2e7d32' : '#c62828';
 
-    // jeśli uszkodzenia traktujesz jako niezgodność:
-    const dmg = Number(p?.damageQty || 0);
-    if (dmg > 0) { mismatch = true; break; }
-  }
-
-  if (mismatch){
-    return { text: 'DOSTAWA NIEZGODNA - PROTOKOL', color: [220, 0, 0] };
-  }
-  return { text: 'DOSTAWA ZGODNA', color: [0, 150, 0] };
+  return {
+    ok,
+    statusText,
+    text,
+    color,
+    exp,
+    scn,
+    okRows: st.okRows,
+    totalRows: st.totalRows,
+    diffs: st.diff,
+    damages: st.damages,
+    comments: st.comments,
+    altCodes: st.altCodes,
+    photos: st.photos,
+    extraPos: st.extraPos
+  };
 }
+
+
 
 function generateCheckReportWithProtocol() {
   const { jsPDF } = window.jspdf || {};
@@ -5369,4 +5811,3 @@ focusScan();
 
 </body>
 </html>
->
